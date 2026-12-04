@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=a4d4ca2c'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=4e63e5b8'); });
 </script>
 </head>
 <body>
@@ -502,6 +502,7 @@ function openEdit(id) {
   h += '<label class="toggle"><input type="checkbox" id="e-nobud"' + (t.noBudget ? ' checked' : '') + '> 予算に入れない（ふたりの旅行じゃない、など）</label>';
   h += '<label class="f">カテゴリ</label><select class="in" id="e-cat">' + S.categories.map(function (c) { return '<option' + (c === t.category ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
   if (t.source === '現金') h += '<button class="btn" style="width:100%;margin-top:12px" onclick="openCash(\'' + esc(t.id) + '\')">💴 日付・金額を直す／消す</button>';
+  if (t.source !== '現金') h += '<button class="btn" style="width:100%;margin-top:12px;color:var(--wata)" onclick="delTx()">🗑 この明細を消す</button>';
   h += '<div class="orig-box">元の明細：' + esc(t.name) + '<br>' + esc(t.date) + ' ・ ' + esc(t.source) + (t.payType ? ' ・ ' + esc(t.payType) : '') + (t.reason ? ' ・ ' + esc(t.reason) : '') + '</div>';
   h += '<div class="btns"><button class="btn" onclick="closeSheet()">やめる</button><button class="btn primary" id="e-save" onclick="saveEdit()">保存</button></div>';
   openSheet(h);
@@ -533,6 +534,16 @@ function saveEdit() {
   closeSheet(); render(); toast('保存したよ');
   call('updateTx', id, patch, opts).then(function () { delete S.pending[id]; refreshSoon(); })
     .catch(function (e) { delete S.pending[id]; Object.keys(before).forEach(function (k) { t[k] = before[k]; }); render(); fail(e); });
+}
+function delTx() {
+  var t = S.m.txs.filter(function (x) { return x.id === E.id; })[0]; if (!t) return closeSheet();
+  var che = t.payer === 'ちぇちゃん';
+  if (!confirm((t.shown || t.name) + ' ' + yen(t.amount) + ' を消す？' + (che ? '\n（ちぇちゃんが払った分は、わたちゃんの半分の行もいっしょに消えるよ）' : '\n（カードの明細を取り込み直しても、もう入らないよ）'))) return;
+  var id = E.id, gid = String(id).replace(/\|[ちわ]$/, ''), before = S.m.txs.slice();
+  S.m.txs = S.m.txs.filter(function (x) { return che ? String(x.id).indexOf(gid) !== 0 : x.id !== id; });
+  S.pending['d' + id] = 1; closeSheet(); render(); toast('消したよ');
+  call('deleteTx', id).then(function () { delete S.pending['d' + id]; refreshSoon(); })
+    .catch(function (e) { delete S.pending['d' + id]; S.m.txs = before; render(); fail(e); });
 }
 function openSheet(h) { $('sheet').innerHTML = h; $('sheet').classList.add('on'); $('veil').classList.add('on'); }
 function closeSheet() { $('sheet').classList.remove('on'); $('veil').classList.remove('on'); }
