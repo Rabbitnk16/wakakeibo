@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=ef1983d1'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=1ce1602c'); });
 </script>
 </head>
 <body>
@@ -1395,7 +1395,14 @@ function enemyCard(e, d) {
   if (e === 1) {
     h = h.replace('<div class="enemy">', '<details class="enemy e1fold"><summary style="list-style:none">').replace(/<\/div><div class="eb">$/, '</div></summary><div class="eb">');
     if (!d.rows.length) h += '<div class="empty" style="padding:12px">なし</div>';
-    d.rows.forEach(function (r) { h += '<div class="brow"><div class="l"><span>' + esc(r.name) + '</span><b class="num">' + yen(r.amount) + '</b></div></div>'; });
+    var gs = {}, order = [];
+    d.rows.forEach(function (r) { var g = r.group || grpOf(r.name); if (!gs[g]) { gs[g] = []; order.push(g); } gs[g].push(r); });
+    order.sort(function (a, b) { return grpRank(a) - grpRank(b); });
+    order.forEach(function (g) {
+      var rs = gs[g], tot = rs.reduce(function (a, r) { return a + r.amount; }, 0), one = rs.length === 1 && rs[0].name === g;
+      h += '<div class="brow"' + (one ? '' : ' style="border-bottom:none;padding-bottom:0"') + '><div class="l"><b>' + esc(g) + '</b><b class="num">' + yen(tot) + '</b></div></div>';
+      if (!one) rs.forEach(function (r) { h += '<div class="brow" style="padding-left:14px;font-size:13px"><div class="l"><span>└ ' + esc(r.name) + '</span><span class="num">' + yen(r.amount) + '</span></div></div>'; });
+    });
     return h + '</div></details>';
   } else {
     if (!d.rows.length) h += '<div class="empty" style="padding:12px">' + (d.yearly ? '今年はまだなし' : '今月はなし') + '</div>';
