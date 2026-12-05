@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=c6d62e31'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=e88e4ffa'); });
 </script>
 </head>
 <body>
@@ -313,7 +313,7 @@ var ENEMIES = {
   4: { name: '不定期の変動費', sub: '旅行・家電・冠婚葬祭 など', unit: '年' }
 };
 var CAT_COLORS = ['#d9774b', '#4f9d69', '#3d7fc4', '#d45d8c', '#b7791f', '#7a6bc4', '#3aa3a3', '#c45a5a', '#8a9a3c', '#9a7a62', '#5f7f9a', '#b08acb', '#7d8b8f', '#c9a14a'];
-var S = { bw: '家族', tab: 'sort', periods: [], period: '', categories: [], m: null, filter: '全部', q: '', skipped: {}, imp: null, log: null, busy: false };
+var S = { bw: 'お家', tab: 'sort', periods: [], period: '', categories: [], m: null, filter: '全部', q: '', skipped: {}, imp: null, log: null, busy: false };
 
 /* ---------- サーバー呼び出し ---------- */
 function call(fn) {
@@ -362,7 +362,7 @@ function render() {
   Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.tab === S.tab); });
   if (!m) return;
   var v = $('view');
-  if (S.role === 'che') v.innerHTML = S.tab === 'cpay' ? viewChePay() : S.tab === 'ckakei' ? viewCheKakei() : viewCheSum();
+  if (S.role === 'che') v.innerHTML = S.tab === 'cpay' ? viewChePay() : S.tab === 'bud' ? viewBud() : S.tab === 'ckakei' ? viewCheKakei() : viewCheSum();
   else if (S.tab === 'sort') v.innerHTML = viewSort();
   else if (S.tab === 'list') v.innerHTML = viewList();
   else if (S.tab === 'sum') v.innerHTML = viewSum();
@@ -668,7 +668,7 @@ function openHome() {
   var m = S.m, che = S.role === 'che';
   var home = m.txs.filter(function (t) { return t.who === 'お家'; });
   var used = home.reduce(function (a, t) { return a + t.amount; }, 0);
-  var bud = (!che && m.budget && m.budget['家族'] && m.budget['家族'].budgets) || {};
+  var bud = (m.budget && m.budget['お家'] && m.budget['お家'].budgets) || {};
   var cats = {}, cnt = {};
   home.forEach(function (t) { var c = t.category || 'その他'; cats[c] = (cats[c] || 0) + t.amount; cnt[c] = (cnt[c] || 0) + 1; });
   var catList = Object.keys(cats).map(function (c) { return { category: c, amount: cats[c] }; }).sort(function (a, b) { return b.amount - a.amount; });
@@ -1309,10 +1309,16 @@ function viewChePay() {
 
 /* ---------- 予算（4つの敵） ---------- */
 function viewBud() {
-  var b = S.m.budget[S.bw], en = b.enemies, h = '';
+  // 2026-12-05 本人：わたちゃんの画面はお家とわた、ちぇちゃんの画面はお家とちぇの予算
+  var ws = budWhos();
+  if (ws.indexOf(S.bw) < 0) S.bw = ws[0];
+  var b = S.m.budget && S.m.budget[S.bw], h = '';
+  h += '<div class="sumseg">' + ws.map(function (w) { var x = whoOf(w); return '<button class="' + (S.bw === w ? 'on' : '') + '" onclick="S.bw=\'' + w + '\';render()">' + (w === 'お家' ? '🏠 ' : w === 'ちぇちゃん' ? '💙 ' : '💗 ') + esc(x ? x.short : w) + 'の予算</button>'; }).join('') + '</div>';
+  if (!b) return h + '<div class="empty">読み込み中…</div>';
+  var en = b.enemies, can = canEditBud();
   var hasBudget = Object.keys(b.budgets).length > 0;
   if (!hasBudget) {
-    h += '<div class="card done"><div class="big">👾</div><p><b>家族の予算がまだないよ</b></p><p class="muted">今までの明細から目安を出すから、それを見ながら決めてね</p><button class="btn primary" onclick="openBudget()">予算を決める</button></div>';
+    h += '<div class="card done"><div class="big">👾</div><p><b>' + esc(S.bw) + 'の予算がまだないよ</b></p>' + (can ? '<p class="muted">今までの明細から目安を出すから、それを見ながら決めてね</p><button class="btn primary" onclick="openBudget()">予算を決める</button>' : '<p class="muted">お家の予算はわたちゃんが決めるよ</p>') + '</div>';
   } else {
     var e2 = en[2], over = e2.over;
     h += '<div class="card bighead"><div class="lbl">② 毎月の予算</div>';
@@ -1320,9 +1326,13 @@ function viewBud() {
     h += '<div class="muted num">' + yen(e2.used) + ' ／ ' + yen(e2.budget) + '</div></div>';
   }
   [1, 2, 3, 4].forEach(function (e) { h += enemyCard(e, en[e]); });
-  if (hasBudget) h += '<button class="btn" style="width:100%" onclick="openBudget()">✏️ 予算を直す</button>';
+  if (hasBudget && can) h += '<button class="btn" style="width:100%" onclick="openBudget()">✏️ 予算を直す</button>';
+  if (S.role === 'che' && S.bw === 'お家') h += '<p class="muted" style="font-size:12px;margin:8px 4px">お家の予算はわたちゃんが決めてるよ（見るだけ）。ちぇちゃんが立て替えたお家の買い物も入ってるよ</p>';
+  if (S.bw === 'ちぇちゃん') h += '<p class="muted" style="font-size:12px;margin:8px 4px">ちぇちゃんの分＝わたちゃんのカードで「ちぇ」に振り分けた明細。ちぇちゃん自分のカードで払った分は入らないよ</p>';
   return h;
 }
+function budWhos() { return S.role === 'che' ? ['お家', 'ちぇちゃん'] : ['お家', 'わたちゃん']; }
+function canEditBud() { return S.role === 'che' ? S.bw === 'ちぇちゃん' : true; }
 function enemyCard(e, d) {
   var E2 = ENEMIES[e], h = '<div class="enemy"><div class="eh" style="background:var(--e' + e + '-bg);color:var(--e' + e + ')">';
   h += '<span class="ebadge" style="background:var(--e' + e + ')">' + e + '</span><div class="nm">' + E2.name + '</div><div class="tot num">';
@@ -1338,7 +1348,7 @@ function enemyCard(e, d) {
   } else {
     if (!d.rows.length) h += '<div class="empty" style="padding:12px">' + (d.yearly ? '今年はまだなし' : '今月はなし') + '</div>';
     d.rows.forEach(function (r) {
-      h += '<div class="brow"><div class="l"><span>' + esc(r.category) + ({ '旅行': 1, '食料品・スーパー': 1, '日用品・ドラッグ': 1 }[r.category] ? ' <small title="お家の分だけ">🏠</small>' : '') + '</span><b class="num">' + yen(r.used) + (r.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(r.budget) + '</span>' : '') + '</b></div>';
+      h += '<div class="brow"><div class="l"><span>' + esc(r.category) + '</span><b class="num">' + yen(r.used) + (r.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(r.budget) + '</span>' : '') + '</b></div>';
       if (r.budget) {
         var pct = Math.min(100, r.used / r.budget * 100);
         h += '<div class="bar"><i style="width:' + pct.toFixed(1) + '%;background:' + (r.over > 0 ? 'var(--over)' : 'var(--e' + e + ')') + '"></i></div>';
@@ -1367,8 +1377,9 @@ function openBudget() {
   E = { budget: true, moved: {} };
   var cats = S.categories.slice();
   Object.keys(b.budgets).forEach(function (c) { if (cats.indexOf(c) < 0) cats.push(c); });
-  var h = '<div class="grab"></div><b style="font-size:17px">家族の予算</b>';
-  h += '<p class="muted" style="margin:4px 0 0">お家・ちぇ・わたの分を合わせた金額で入れてね。空欄か0なら予算なし。②は1か月、③④は1年の金額。</p>';
+  var che = S.role === 'che';
+  var h = '<div class="grab"></div><b style="font-size:17px">' + esc(S.bw) + 'の予算</b>';
+  h += '<p class="muted" style="margin:4px 0 0">' + (S.bw === 'お家' ? 'お家の買い物（ふたりで半分ずつの分）の金額で入れてね。' : esc(S.bw) + 'だけの買い物の金額で入れてね。') + '空欄か0なら予算なし。②は1か月、③④は1年の金額。</p>';
   h += '<button class="btn" style="width:100%;margin-top:10px" onclick="fillSuggest()">✨ 空欄を目安で埋める</button><div class="bedit">';
   [2, 3, 4, 1].forEach(function (e) {
     var list = cats.filter(function (c) { return (S.m.catEnemy[c] || defEnemy(c)) === e; });
@@ -1378,11 +1389,11 @@ function openBudget() {
       var sg = b.suggest[c];
       h += '<div class="cat"><span class="cn">' + esc(c) + '</span>';
       h += e === 1 ? '<span></span>' : '<input class="in num bin" type="number" inputmode="numeric" data-cat="' + esc(c) + '" data-sg="' + (sg || '') + '" value="' + (b.budgets[c] || '') + '" placeholder="なし">';
-      h += '<div class="hint"><span>' + (sg && e !== 1 ? '目安 ' + yen(sg) + (e === 2 ? '/月（3か月平均）' : '/年') : '') + '</span><select class="esel" data-cat="' + esc(c) + '" onchange="E.moved[this.dataset.cat]=+this.value">' +
-        [1, 2, 3, 4].map(function (x) { return '<option value="' + x + '"' + (x === e ? ' selected' : '') + '>' + '①②③④'.charAt(x - 1) + 'に入れる</option>'; }).join('') + '</select></div></div>';
+      h += '<div class="hint"><span>' + (sg && e !== 1 ? '目安 ' + yen(sg) + (e === 2 ? '/月（3か月平均）' : '/年') : '') + '</span>' + (che ? '' : '<select class="esel" data-cat="' + esc(c) + '" onchange="E.moved[this.dataset.cat]=+this.value">' +
+        [1, 2, 3, 4].map(function (x) { return '<option value="' + x + '"' + (x === e ? ' selected' : '') + '>' + '①②③④'.charAt(x - 1) + 'に入れる</option>'; }).join('') + '</select>') + '</div></div>';
     });
   });
-  h += '</div><p class="muted">「◯に入れる」でカテゴリの入る敵を変えられる（お家・ちぇ・わた共通）。変えたら保存すると並びが変わるよ。</p>';
+  h += '</div>' + (che ? '' : '<p class="muted">「◯に入れる」でカテゴリの入る敵を変えられる（お家・ちぇ・わた共通）。変えたら保存すると並びが変わるよ。</p>');
   h += '<div class="btns"><button class="btn" onclick="closeSheet()">やめる</button><button class="btn primary" id="b-save" onclick="saveBudget()">保存</button></div>';
   openSheet(h);
 }
@@ -1398,7 +1409,7 @@ function saveBudget() {
   var keep = S.m.budget[S.bw].budgets;
   Object.keys(keep).forEach(function (c) { if (!document.querySelector('.bin[data-cat="' + c.replace(/"/g, '\\"') + '"]') && !E.moved[c]) budgets[c] = keep[c]; });
   $('b-save').disabled = true;
-  call('saveBudgets', S.period, S.bw, budgets, E.moved).then(function (m) { closeSheet(); setMonth(m); toast('予算を保存したよ'); }).catch(function (e) { $('b-save').disabled = false; fail(e); });
+  (S.role === 'che' ? call('saveCheBudgets', S.period, budgets) : call('saveBudgets', S.period, S.bw, budgets, E.moved)).then(function (m) { closeSheet(); setMonth(m); toast('予算を保存したよ'); }).catch(function (e) { $('b-save').disabled = false; fail(e); });
 }
 
 /* ---------- 取り込み ---------- */
@@ -1474,7 +1485,7 @@ function startApp(b, fromCache) {
   S.periods = b.periods; S.categories = b.categories; S.role = b.role || 'wata';
   if (!booted) {
     if (S.role === 'che') {
-      $('tabs').innerHTML = '<button data-tab="ckakei"><span class="ic">📊</span>今月の家計</button><button data-tab="csum"><span class="ic">💙</span>今月の精算</button><button data-tab="cpay"><span class="ic">📷</span>払った分</button>';
+      $('tabs').innerHTML = '<button data-tab="ckakei"><span class="ic">📊</span>今月の家計</button><button data-tab="csum"><span class="ic">💙</span>今月の精算</button><button data-tab="cpay"><span class="ic">📷</span>払った分</button><button data-tab="bud"><span class="ic">👾</span>予算</button>';
       S.tab = 'ckakei';
     }
     booted = true;
