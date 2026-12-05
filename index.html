@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=4e63e5b8'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=c6d62e31'); });
 </script>
 </head>
 <body>
@@ -388,7 +388,6 @@ function viewSort() {
   h += '<div class="name">' + esc(nn.name) + '</div>';
   h += '<div class="amt num">' + yen(t.amount) + '</div>';
   if (/🆕/.test(t.reason)) h += '<span class="chip new">🆕 はじめて</span>';
-  else if (t.source === 'dカード速報') h += '<span class="chip">⚡ 速報</span>';
   if (t.memo) h += '<div class="muted" style="margin-top:8px">📝 ' + esc(t.memo) + '</div>';
   h += '<div class="whobtns">' + WHO.map(function (w) {
     return '<button class="whobtn w-' + w.cls + (sug === w.key ? ' sug' : '') + '" onclick="pick(\'' + esc(t.id) + '\',\'' + w.key + '\')">' + w.short + (sug === w.key ? '<small>たぶんこれ</small>' : '<small>&nbsp;</small>') + '</button>';
@@ -463,7 +462,7 @@ function listBody(txs, total) {
     h += '<div class="dayhd"><span>' + lab + '</span><span class="num">' + yen(dayTotal) + '</span></div><div class="list">';
     byDate[d].forEach(function (t) {
       var w = whoOf(t.who), need = t.status !== '確定' || !t.who, che = t.payer === 'ちぇちゃん';
-      var marks = (t.source === 'dカード速報' ? '⚡' : '') + (che ? '💙' : '') + (t.source === '現金' ? '💴' : '') + (t.memo ? '📝' : '') + (t.noBudget ? '🚫' : '');
+      var marks = (che ? '💙' : '') + (t.source === '現金' ? '💴' : '') + (t.memo ? '📝' : '') + (t.noBudget ? '🚫' : '');
       h += '<div class="item" onclick="' + (che ? 'openChe' : 'openEdit') + '(\'' + esc(t.id) + '\')"><span class="dot ' + (need ? 'none' : w.cls) + '"></span><div class="mid">';
       var nn = niceName(t);
       h += '<div class="t">' + esc(nn.name) + (need ? '<span class="tag">要確認</span>' : '') + '</div>';
@@ -472,7 +471,7 @@ function listBody(txs, total) {
     });
     h += '</div>';
   });
-  h += '<div class="muted" style="font-size:11px;margin:8px 4px">⚡速報　💙ちぇちゃんが払った　💴現金　📝メモあり　🚫予算に入れない　｜　左の色：<span style="color:var(--oie)">■</span>お家 <span style="color:var(--che)">■</span>ちぇ <span style="color:var(--wata)">■</span>わた</div>';
+  h += '<div class="muted" style="font-size:11px;margin:8px 4px">💙ちぇちゃんが払った　💴現金　📝メモあり　🚫予算に入れない　｜　左の色：<span style="color:var(--oie)">■</span>お家 <span style="color:var(--che)">■</span>ちぇ <span style="color:var(--wata)">■</span>わた</div>';
   return h;
 }
 function renderListOnly() {
@@ -813,7 +812,6 @@ function openGuide() {
   h += row('🏠', 'お家', 'ふたりの物。半分ずつ払う');
   h += row('📅', '◯月分', '16日〜次の月の15日に使った分');
   if (!che) {
-    h += row('⚡', '速報', '使ってすぐ入った明細。月末に本物に置きかわる');
     h += row('👾', '4つの敵', '①毎月の固定費 ②毎月の変動費 ③不定期の固定費 ④不定期の変動費');
     h += row('💎', '純資産', '貯金＋投資＋貸してる−借金。ふえてたらOK');
     h += row('🛟', '生活防衛資金', 'すぐ使える現金。目安は生活費の6か月分');
