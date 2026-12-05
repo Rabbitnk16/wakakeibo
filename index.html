@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=e88e4ffa'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=77033930'); });
 </script>
 </head>
 <body>
@@ -1325,6 +1325,7 @@ function viewBud() {
     h += '<div class="big num ' + (over > 0 ? 'over' : 'under') + '">' + (over > 0 ? '+' + yen(over) + ' オーバー' : 'あと ' + yen(-over)) + '</div>';
     h += '<div class="muted num">' + yen(e2.used) + ' ／ ' + yen(e2.budget) + '</div></div>';
   }
+  if (hasBudget) h += diffCard(en);
   [1, 2, 3, 4].forEach(function (e) { h += enemyCard(e, en[e]); });
   if (hasBudget && can) h += '<button class="btn" style="width:100%" onclick="openBudget()">✏️ 予算を直す</button>';
   if (S.role === 'che' && S.bw === 'お家') h += '<p class="muted" style="font-size:12px;margin:8px 4px">お家の予算はわたちゃんが決めてるよ（見るだけ）。ちぇちゃんが立て替えたお家の買い物も入ってるよ</p>';
@@ -1333,6 +1334,22 @@ function viewBud() {
 }
 function budWhos() { return S.role === 'che' ? ['お家', 'ちぇちゃん'] : ['お家', 'わたちゃん']; }
 function canEditBud() { return S.role === 'che' ? S.bw === 'ちぇちゃん' : true; }
+/** 2026-12-05 本人：予算に対していまいくら差があるか、何がオーバーしてるかをひと目で */
+function diffCard(en) {
+  var rows = [];
+  [2, 3, 4].forEach(function (e) { (en[e].rows || []).forEach(function (r) { if (r.budget) rows.push({ c: r.category, e: e, used: r.used, b: r.budget, d: r.budget - r.used, y: en[e].yearly }); }); });
+  if (!rows.length) return '';
+  rows.sort(function (a, b) { return a.d - b.d; });
+  var over = rows.filter(function (r) { return r.d < 0; });
+  var h = '<div class="card"><div class="row"><b>📋 予算との差</b><span class="' + (over.length ? 'over' : 'under') + '" style="font-size:13px;font-weight:700">' + (over.length ? '⚠️ オーバー ' + over.length + '件' : '✨ ぜんぶ予算内') + '</span></div>';
+  rows.forEach(function (r) {
+    var pct = Math.min(100, r.used / r.b * 100), col = r.d < 0 ? 'var(--over)' : pct >= 80 ? 'var(--warn)' : 'var(--e' + r.e + ')';
+    h += '<div style="margin-top:10px"><div class="row" style="font-size:13px"><span>' + '①②③④'.charAt(r.e - 1) + ' ' + esc(r.c) + (r.y ? '<small class="muted">（年）</small>' : '') + '</span>';
+    h += '<span class="num"><span class="muted" style="font-size:11px">' + yen(r.used) + ' / ' + yen(r.b) + '</span>　' + (r.d < 0 ? '<b class="over">+' + yen(-r.d) + ' オーバー</b>' : '<b class="under">あと ' + yen(r.d) + '</b>') + '</span></div>';
+    h += '<div class="bar" style="margin-top:4px"><i style="width:' + pct.toFixed(1) + '%;background:' + col + '"></i></div></div>';
+  });
+  return h + '</div>';
+}
 function enemyCard(e, d) {
   var E2 = ENEMIES[e], h = '<div class="enemy"><div class="eh" style="background:var(--e' + e + '-bg);color:var(--e' + e + ')">';
   h += '<span class="ebadge" style="background:var(--e' + e + ')">' + e + '</span><div class="nm">' + E2.name + '</div><div class="tot num">';
