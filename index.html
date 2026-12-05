@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=77033930'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=ef1983d1'); });
 </script>
 </head>
 <body>
@@ -335,6 +335,23 @@ function fail(e) { S.busy = false; toast('⚠️ ' + (e && e.message ? e.message
 function yen(n) { return '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP'); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function md(d) { var p = String(d).split('/'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : d; }
+/* 2026-12-05 本人：学長の支出管理表の費目で見る。今のカテゴリは小項目 */
+function grpOf(c) { return (S.catGroup || {})[c || 'その他'] || 'その他'; }
+function grpRank(g) { var i = (S.groups || []).indexOf(g); return i < 0 ? 999 : i; }
+/** [{category, amount}] → 費目ごとに [{category: 費目, amount, subs: [...]}]（金額の大きい順） */
+function byGroup(list) {
+  var m = {}, out = [];
+  (list || []).forEach(function (c) { var g = grpOf(c.category); if (!m[g]) { m[g] = { category: g, amount: 0, subs: [] }; out.push(m[g]); } m[g].amount += c.amount; m[g].subs.push(c); });
+  out.forEach(function (g) { g.subs.sort(function (a, b) { return b.amount - a.amount; }); });
+  return out.sort(function (a, b) { return b.amount - a.amount; });
+}
+/** カテゴリの選択肢を費目ごとに */
+function catOptions(sel) {
+  var gs = {}, order = [];
+  S.categories.forEach(function (c) { var g = grpOf(c); if (!gs[g]) { gs[g] = []; order.push(g); } gs[g].push(c); });
+  order.sort(function (a, b) { return grpRank(a) - grpRank(b); });
+  return order.map(function (g) { return '<optgroup label="' + esc(g) + '">' + gs[g].map(function (c) { return '<option value="' + esc(c) + '"' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</optgroup>'; }).join('');
+}
 function whoOf(k) { return WHO.filter(function (w) { return w.key === k; })[0]; }
 function title(t) { return t.shown || t.name; }
 function undecided() { return S.m ? S.m.txs.filter(function (t) { return t.status !== '確定' || !t.who; }) : []; }
@@ -499,7 +516,7 @@ function openEdit(id) {
   [1, 2, 3, 4].forEach(function (e) { h += '<button data-e="' + e + '" style="color:var(--e' + e + ')" class="' + (t.enemy === e ? 'on' : '') + '" onclick="segEnemy(this)">' + '①②③④'.charAt(e - 1) + '<br>' + ENEMIES[e].name.replace('の', '<br>').slice(0, 9) + '</button>'; });
   h += '</div><p class="muted" style="margin:4px 0 0;font-size:11px">例：Amazonで買った新しいiPhone → ④。ふだんはカテゴリで自動で決まるよ</p>';
   h += '<label class="toggle"><input type="checkbox" id="e-nobud"' + (t.noBudget ? ' checked' : '') + '> 予算に入れない（ふたりの旅行じゃない、など）</label>';
-  h += '<label class="f">カテゴリ</label><select class="in" id="e-cat">' + S.categories.map(function (c) { return '<option' + (c === t.category ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
+  h += '<label class="f">カテゴリ</label><select class="in" id="e-cat">' + catOptions(t.category) + '</select>';
   if (t.source === '現金') h += '<button class="btn" style="width:100%;margin-top:12px" onclick="openCash(\'' + esc(t.id) + '\')">💴 日付・金額を直す／消す</button>';
   if (t.source !== '現金') h += '<button class="btn" style="width:100%;margin-top:12px;color:var(--wata)" onclick="delTx()">🗑 この明細を消す</button>';
   h += '<div class="orig-box">元の明細：' + esc(t.name) + '<br>' + esc(t.date) + ' ・ ' + esc(t.source) + (t.payType ? ' ・ ' + esc(t.payType) : '') + (t.reason ? ' ・ ' + esc(t.reason) : '') + '</div>';
@@ -733,8 +750,13 @@ function openCheCat(id) {
   var t = S.m.txs.filter(function (x) { return x.id === id; })[0]; if (!t) return;
   E = { catId: id };
   var h = '<div class="grab"></div><b style="font-size:17px">' + esc(niceName(t).name) + '</b><div class="muted num">' + md(t.date) + '・' + yen(t.amount) + '</div>';
-  h += '<label class="f">カテゴリ</label><div class="catpick">' + S.categories.map(function (c) {
-    return '<button class="btn' + (c === t.category ? ' primary' : '') + '" style="margin:3px;padding:8px 10px;font-size:13px" onclick="saveCheCat(' + JSON.stringify(c).replace(/"/g, '&quot;') + ')">' + esc(c) + '</button>';
+  var gs = {}, order = [];
+  S.categories.forEach(function (c) { var g = grpOf(c); if (!gs[g]) { gs[g] = []; order.push(g); } gs[g].push(c); });
+  order.sort(function (a, b) { return grpRank(a) - grpRank(b); });
+  h += '<label class="f">カテゴリ</label><div class="catpick">' + order.map(function (g) {
+    return '<div class="muted" style="font-size:11px;margin:8px 3px 0">' + esc(g) + '</div>' + gs[g].map(function (c) {
+      return '<button class="btn' + (c === t.category ? ' primary' : '') + '" style="margin:3px;padding:8px 10px;font-size:13px" onclick="saveCheCat(' + JSON.stringify(c).replace(/"/g, '&quot;') + ')">' + esc(c) + '</button>';
+    }).join('');
   }).join('') + '</div>';
   h += '<div class="btns"><button class="btn" onclick="openCheMine()">もどる</button></div>';
   openSheet(h);
@@ -1004,6 +1026,7 @@ function saveItemEdit(remove) {
 }
 
 function donut(cats) {
+  if (cats && cats.length && !cats[0].subs) cats = byGroup(cats);
   var total = cats.reduce(function (a, c) { return a + c.amount; }, 0);
   if (!total) return '<div class="empty">明細がないよ</div>';
   var R = 60, r = 38, cx = 80, cy = 80, a0 = -Math.PI / 2, paths = '';
@@ -1017,7 +1040,8 @@ function donut(cats) {
   var h = '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><svg viewBox="0 0 160 160" width="150" height="150" style="flex:none;margin:0 auto">' + paths;
   h += '<text x="80" y="76" text-anchor="middle">合計</text><text x="80" y="94" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:700">' + yen(total) + '</text></svg>';
   h += '<div class="legend num" style="flex:1;min-width:180px">' + cats.map(function (c, i) {
-    return '<span><i style="background:' + CAT_COLORS[i % CAT_COLORS.length] + '"></i>' + esc(c.category) + '</span><span style="text-align:right">' + yen(c.amount) + ' <span class="muted">' + Math.round(c.amount / total * 100) + '%</span></span>';
+    var sub = c.subs && (c.subs.length > 1 || c.subs[0].category !== c.category) ? c.subs.map(function (x) { return '<span class="muted" style="font-size:11px;padding-left:16px">' + esc(x.category) + '</span><span class="muted" style="font-size:11px;text-align:right">' + yen(x.amount) + '</span>'; }).join('') : '';
+    return '<span><i style="background:' + CAT_COLORS[i % CAT_COLORS.length] + '"></i>' + esc(c.category) + '</span><span style="text-align:right">' + yen(c.amount) + ' <span class="muted">' + Math.round(c.amount / total * 100) + '%</span></span>' + sub;
   }).join('') + '</div></div>';
   return h;
 }
@@ -1074,7 +1098,7 @@ function openChe(id) {
   var segBtn = function (key, val, label) { return '<button class="' + (E[key] === val ? 'on' : '') + '" style="color:var(--che);background:var(--che-bg)" onclick="E.' + key + '=' + JSON.stringify(val).replace(/"/g, '&quot;') + ';Array.prototype.forEach.call(this.parentNode.children,function(x){x.classList.remove(\'on\')});this.classList.add(\'on\');halfNote()">' + label + '</button>'; };
   h += '<label class="f">だれの物？</label><div class="seg">' + segBtn('whose', 'half', '🏠 お家（半分ずつ）') + segBtn('whose', 'wata', '💗 わたちゃんの物') + '</div>';
   h += '<label class="f">わたちゃんの分はいつ返してもらう？</label>' + (E.quickDone ? '<div class="muted" style="font-size:13px">✅ もう返してもらったよ</div>' : '<div class="seg">' + segBtn('quick', false, '📅 次の精算で') + segBtn('quick', true, '⚡ すぐ返して') + '</div>');
-  h += '<label class="f">カテゴリ（空ならお店の名前から自動）</label><select class="in" id="c-cat"><option value="">自動で決める</option>' + S.categories.map(function (c) { return '<option' + (t && c === t.category ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
+  h += '<label class="f">カテゴリ（空ならお店の名前から自動）</label><select class="in" id="c-cat"><option value="">自動で決める</option>' + catOptions(t ? t.category : '') + '</select>';
   h += '<label class="f">メモ</label><input class="in" id="c-memo" value="' + esc(t ? t.memo : '') + '">';
   h += '<label class="f">どの月の精算に入れる？（日付から自動）</label><select class="in" id="c-per" onchange="E.perTouched=true;perNote()"></select><div class="muted" id="c-pernote" style="font-size:12px;margin-top:4px"></div>';
   E.perBase = per;
@@ -1094,7 +1118,7 @@ function openCash(id) {
   h += '<label class="f">だれの</label><div class="seg" id="c-who">' + WHO.map(function (w) {
     return '<button class="w-' + w.cls + (E.who === w.key ? ' on' : '') + '" onclick="E.who=\'' + w.key + '\';Array.prototype.forEach.call(this.parentNode.children,function(x){x.classList.remove(\'on\')});this.classList.add(\'on\')">' + w.short + '</button>';
   }).join('') + '</div>';
-  h += '<label class="f">カテゴリ（空ならお店の名前から自動）</label><select class="in" id="c-cat"><option value="">自動で決める</option>' + S.categories.map(function (c) { return '<option' + (t && c === t.category ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
+  h += '<label class="f">カテゴリ（空ならお店の名前から自動）</label><select class="in" id="c-cat"><option value="">自動で決める</option>' + catOptions(t ? t.category : '') + '</select>';
   h += '<label class="f">メモ</label><input class="in" id="c-memo" value="' + esc(t ? t.memo : '') + '">';
   h += '<label class="f">どの月に入れる？（日付から自動）</label><select class="in" id="c-per" onchange="E.perTouched=true;perNote()"></select><div class="muted" id="c-pernote" style="font-size:12px;margin-top:4px"></div>';
   h += '<div class="btns">' + (t ? '<button class="btn" style="flex:.6;color:var(--wata)" onclick="delCash()">消す</button>' : '') + '<button class="btn" onclick="closeSheet()">やめる</button><button class="btn primary" id="c-save" onclick="saveCashEdit()">保存</button></div>';
@@ -1336,17 +1360,28 @@ function budWhos() { return S.role === 'che' ? ['お家', 'ちぇちゃん'] : [
 function canEditBud() { return S.role === 'che' ? S.bw === 'ちぇちゃん' : true; }
 /** 2026-12-05 本人：予算に対していまいくら差があるか、何がオーバーしてるかをひと目で */
 function diffCard(en) {
-  var rows = [];
-  [2, 3, 4].forEach(function (e) { (en[e].rows || []).forEach(function (r) { if (r.budget) rows.push({ c: r.category, e: e, used: r.used, b: r.budget, d: r.budget - r.used, y: en[e].yearly }); }); });
-  if (!rows.length) return '';
-  rows.sort(function (a, b) { return a.d - b.d; });
-  var over = rows.filter(function (r) { return r.d < 0; });
+  var gs = {}, list = [];
+  [2, 3, 4].forEach(function (e) { (en[e].rows || []).forEach(function (r) {
+    if (!r.budget) return;
+    var k = e + '|' + grpOf(r.category);
+    if (!gs[k]) { gs[k] = { g: grpOf(r.category), e: e, y: en[e].yearly, used: 0, b: 0, subs: [] }; list.push(gs[k]); }
+    gs[k].used += r.used; gs[k].b += r.budget; gs[k].subs.push(r);
+  }); });
+  if (!list.length) return '';
+  list.forEach(function (x) { x.d = x.b - x.used; });
+  list.sort(function (a, b) { return a.d - b.d; });
+  var over = list.filter(function (r) { return r.d < 0; });
   var h = '<div class="card"><div class="row"><b>📋 予算との差</b><span class="' + (over.length ? 'over' : 'under') + '" style="font-size:13px;font-weight:700">' + (over.length ? '⚠️ オーバー ' + over.length + '件' : '✨ ぜんぶ予算内') + '</span></div>';
-  rows.forEach(function (r) {
+  list.forEach(function (r) {
     var pct = Math.min(100, r.used / r.b * 100), col = r.d < 0 ? 'var(--over)' : pct >= 80 ? 'var(--warn)' : 'var(--e' + r.e + ')';
-    h += '<div style="margin-top:10px"><div class="row" style="font-size:13px"><span>' + '①②③④'.charAt(r.e - 1) + ' ' + esc(r.c) + (r.y ? '<small class="muted">（年）</small>' : '') + '</span>';
+    h += '<div style="margin-top:10px"><div class="row" style="font-size:13px"><span>' + '①②③④'.charAt(r.e - 1) + ' <b>' + esc(r.g) + '</b>' + (r.y ? '<small class="muted">（年）</small>' : '') + '</span>';
     h += '<span class="num"><span class="muted" style="font-size:11px">' + yen(r.used) + ' / ' + yen(r.b) + '</span>　' + (r.d < 0 ? '<b class="over">+' + yen(-r.d) + ' オーバー</b>' : '<b class="under">あと ' + yen(r.d) + '</b>') + '</span></div>';
-    h += '<div class="bar" style="margin-top:4px"><i style="width:' + pct.toFixed(1) + '%;background:' + col + '"></i></div></div>';
+    h += '<div class="bar" style="margin-top:4px"><i style="width:' + pct.toFixed(1) + '%;background:' + col + '"></i></div>';
+    if (r.subs.length > 1 || r.subs[0].category !== r.g) h += '<div class="muted num" style="font-size:11px;margin-top:3px;line-height:1.6">' + r.subs.map(function (x) {
+      var d = x.budget - x.used;
+      return '└ ' + esc(x.category) + ' ' + yen(x.used) + '/' + yen(x.budget) + ' ' + (d < 0 ? '<span class="over">+' + yen(-d) + '</span>' : '<span class="under">あと' + yen(d) + '</span>');
+    }).join('<br>') + '</div>';
+    h += '</div>';
   });
   return h + '</div>';
 }
@@ -1364,8 +1399,27 @@ function enemyCard(e, d) {
     return h + '</div></details>';
   } else {
     if (!d.rows.length) h += '<div class="empty" style="padding:12px">' + (d.yearly ? '今年はまだなし' : '今月はなし') + '</div>';
-    d.rows.forEach(function (r) {
-      h += '<div class="brow"><div class="l"><span>' + esc(r.category) + '</span><b class="num">' + yen(r.used) + (r.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(r.budget) + '</span>' : '') + '</b></div>';
+    groupRows(d.rows).forEach(function (g) {
+      if (g.rows.length > 1 || g.rows[0].category !== g.name) {
+        h += '<div class="brow" style="border-bottom:none;padding-bottom:0"><div class="l"><b>' + esc(g.name) + '</b><b class="num">' + yen(g.used) + (g.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(g.budget) + '</span>' : '') + '</b></div>';
+        if (g.budget) h += '<div class="bar"><i style="width:' + Math.min(100, g.usedB / g.budget * 100).toFixed(1) + '%;background:' + (g.usedB > g.budget ? 'var(--over)' : 'var(--e' + e + ')') + '"></i></div><div class="r num"><span></span>' + (g.usedB > g.budget ? '<span class="over">+' + yen(g.usedB - g.budget) + '</span>' : '<span class="under">あと ' + yen(g.budget - g.usedB) + '</span>') + '</div>';
+        h += '</div>';
+      }
+      g.rows.forEach(function (r) { h += subRow(r, e, g.rows.length > 1 || g.rows[0].category !== g.name); });
+    });
+  }
+  return h + '</div></div>';
+}
+/** 費目ごとにまとめる（予算の大きい順） */
+function groupRows(rows) {
+  var m = {}, out = [];
+  rows.forEach(function (r) { var g = grpOf(r.category); if (!m[g]) { m[g] = { name: g, rows: [], used: 0, budget: 0, usedB: 0 }; out.push(m[g]); } m[g].rows.push(r); m[g].used += r.used; m[g].budget += r.budget || 0; if (r.budget) m[g].usedB += r.used; });
+  return out.sort(function (a, b) { return b.budget - a.budget || b.used - a.used; });
+}
+function subRow(r, e, indent) {
+  var h = '';
+  {
+      h += '<div class="brow"' + (indent ? ' style="padding-left:14px;font-size:13px"' : '') + '><div class="l"><span>' + (indent ? '└ ' : '') + esc(r.category) + '</span><b class="num">' + yen(r.used) + (r.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(r.budget) + '</span>' : '') + '</b></div>';
       if (r.budget) {
         var pct = Math.min(100, r.used / r.budget * 100);
         h += '<div class="bar"><i style="width:' + pct.toFixed(1) + '%;background:' + (r.over > 0 ? 'var(--over)' : 'var(--e' + e + ')') + '"></i></div>';
@@ -1378,9 +1432,8 @@ function enemyCard(e, d) {
         h += '<div class="num" style="font-size:12px;margin-top:4px;color:' + col + '">📅 ' + p.month + '月 ' + esc(p.name) + ' ' + yen(p.amount) + (p.state === '今月' ? ' <b>今月</b>' : '') + '</div>';
       });
       h += '</div>';
-    });
   }
-  return h + '</div></div>';
+  return h;
 }
 function whoBreak(by) {
   if (!by) return '';
@@ -1402,8 +1455,11 @@ function openBudget() {
     var list = cats.filter(function (c) { return (S.m.catEnemy[c] || defEnemy(c)) === e; });
     h += '<div class="fxgroup" style="margin-top:16px;color:var(--e' + e + ')">' + '①②③④'.charAt(e - 1) + ' ' + ENEMIES[e].name + (ENEMIES[e].unit ? '（' + ENEMIES[e].unit + 'の予算）' : '（予算なし）') + '</div>';
     if (!list.length) h += '<div class="muted" style="padding:6px 0">なし</div>';
+    list.sort(function (x, y) { return grpRank(grpOf(x)) - grpRank(grpOf(y)); });
+    var lastG = null;
     list.forEach(function (c) {
       var sg = b.suggest[c];
+      if (grpOf(c) !== lastG) { lastG = grpOf(c); h += '<div class="muted" style="font-size:12px;font-weight:700;margin:10px 0 2px">' + esc(lastG) + '</div>'; }
       h += '<div class="cat"><span class="cn">' + esc(c) + '</span>';
       h += e === 1 ? '<span></span>' : '<input class="in num bin" type="number" inputmode="numeric" data-cat="' + esc(c) + '" data-sg="' + (sg || '') + '" value="' + (b.budgets[c] || '') + '" placeholder="なし">';
       h += '<div class="hint"><span>' + (sg && e !== 1 ? '目安 ' + yen(sg) + (e === 2 ? '/月（3か月平均）' : '/年') : '') + '</span>' + (che ? '' : '<select class="esel" data-cat="' + esc(c) + '" onchange="E.moved[this.dataset.cat]=+this.value">' +
@@ -1499,7 +1555,7 @@ $('next').onclick = function () { changeMonth(1); };
 // 起動を速く（2026-11-18）：前回の画面をこの端末に覚えておいて、すぐ出す。裏で最新を読んで入れ替える
 var BOOT_KEY = 'wk_boot_' + String(window.WK_KEY || 'gas').slice(0, 8), booted = false;
 function startApp(b, fromCache) {
-  S.periods = b.periods; S.categories = b.categories; S.role = b.role || 'wata';
+  S.periods = b.periods; S.categories = b.categories; S.catGroup = b.catGroup || {}; S.groups = b.groups || []; S.role = b.role || 'wata';
   if (!booted) {
     if (S.role === 'che') {
       $('tabs').innerHTML = '<button data-tab="ckakei"><span class="ic">📊</span>今月の家計</button><button data-tab="csum"><span class="ic">💙</span>今月の精算</button><button data-tab="cpay"><span class="ic">📷</span>払った分</button><button data-tab="bud"><span class="ic">👾</span>予算</button>';
