@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=1ce1602c'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=542398ab'); });
 </script>
 </head>
 <body>
@@ -1495,6 +1495,9 @@ function saveBudget() {
 /* ---------- 取り込み ---------- */
 function viewImp() {
   var h = '';
+  // 2026-12-09 本人：店名のない速報（Mastercard加盟店など）は、25日ごろ明細が固まったら取り込みで本物の店名に入れ替える
+  var noName = (S.m && S.m.txs || []).filter(function (t) { return t.source === 'dカード速報' && /加盟店|^dカード$|^ｄカード$/i.test(String(t.name).replace(/[Ａ-Ｚａ-ｚ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })); });
+  if (noName.length && !(S.imp && S.imp.preview)) h += '<div class="alert" style="cursor:default">🏷️ 店名がまだない速報が <b>' + noName.length + '件</b>（' + yen(noName.reduce(function (a, t) { return a + t.amount; }, 0)) + '）。<br><span class="muted" style="font-size:12px">dカードの明細が固まる25日ごろにCSVを取り込むと、同じ日・同じ金額の明細で本物の店名に入れ替わるよ（振り分け・メモはそのまま）</span></div>';
   if (S.imp && S.imp.preview) {
     var p = S.imp.preview, opts = [-1, 0, 1].map(function (d) { return shift(p.period, d); });
     h += '<div class="card"><b style="font-size:16px">📄 ' + esc(p.fileName) + '</b><dl class="kv num" style="margin:12px 0 0">';
