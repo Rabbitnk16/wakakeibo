@@ -268,7 +268,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=dbb8c551'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=1828ad23'); });
 </script>
 </head>
 <body>
@@ -1375,7 +1375,8 @@ function viewCheSum() {
       });
       r += '</div>';
     });
-    return fold(id, title, yen(tot), r);
+    // 2026-12-12 本人：たたまず常に表示
+    return '<div class="row" id="' + id + '" style="margin:22px 4px 2px;font-size:16px"><b>' + title + '</b><span class="num muted">' + yen(tot) + '</span></div>' + r;
   };
   h += list('cfold-oie', '🏠 お家の明細', function (t) { return t.who === 'お家'; });
   h += list('cfold-che', '💙 ちぇちゃんの明細', function (t) { return t.who === 'ちぇちゃん'; });
