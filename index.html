@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=d0f778fd'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=2e994817'); });
 </script>
 </head>
 <body>
@@ -494,6 +494,16 @@ function viewList() {
     if (q && (title(t) + ' ' + t.name + ' ' + t.memo + ' ' + t.category).toLowerCase().indexOf(q) < 0) return false;
     return true;
   });
+  // 2026-12-12 本人：「全部」では、ちぇちゃんが払って半分ずつに分けた2行を1行にまとめて、払った合計の金額で出す
+  if (f === '全部') {
+    var seen = {};
+    txs = txs.reduce(function (out, t) {
+      if (t.payer !== 'ちぇちゃん') { out.push(t); return out; }
+      var k = gidOf(t.id);
+      if (seen[k]) { seen[k].amount += t.amount; seen[k].pairN++; return out; }
+      seen[k] = Object.assign({}, t, { pairN: 1, memo: memoUser(t.memo) }); out.push(seen[k]); return out;
+    }, []);
+  }
   var total = txs.reduce(function (a, t) { return a + t.amount; }, 0);
   var opts = ['全部'].concat(WHO.map(function (w) { return w.key; }), ['要確認']);
   var h = '<div class="chips">' + opts.map(function (o) {
@@ -529,7 +539,7 @@ function listBody(txs, total) {
       h += '<div class="item" onclick="' + (che ? 'openChe' : 'openEdit') + '(\'' + esc(t.id) + '\')"><span class="dot ' + (need ? 'none' : w.cls) + '"></span><div class="mid">';
       var nn = niceName(t);
       h += '<div class="t">' + esc(nn.name) + (need ? '<span class="tag">要確認</span>' : '') + '</div>';
-      h += '<div class="s">' + esc(t.category || 'その他') + (nn.dpay ? '・d払い' : '') + (marks ? ' <span class="mk">' + marks + '</span>' : '') + '</div></div>';
+      h += '<div class="s">' + esc(t.category || 'その他') + (nn.dpay ? '・d払い' : '') + (t.pairN > 1 ? '・ふたりで半分' : '') + (marks ? ' <span class="mk">' + marks + '</span>' : '') + '</div></div>';
       h += '<div class="a num">' + yen(t.amount) + '</div></div>';
     });
     h += '</div>';
