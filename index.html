@@ -268,7 +268,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=48ff3e73'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=dbb8c551'); });
 </script>
 </head>
 <body>
@@ -1359,14 +1359,23 @@ function viewCheSum() {
   if (s.quickWata) c += '<div class="muted" style="font-size:12px;margin-top:6px">⚡ すぐ返してもらう分 ' + yen(s.quickWata) + ' は、ここでは引かないよ（わたちゃんが別で払う）</div>';
   h += fold('cfold-calc', '🧾 計算', '', c);
   var list = function (id, title, f) {
-    var xs = m.txs.filter(f), tot = xs.reduce(function (a, t) { return a + t.amount; }, 0), r = '<div class="list" style="margin:0">';
-    if (!xs.length) r += '<div class="empty">なし</div>';
-    xs.forEach(function (t) {
-      var mineP = t.payer === 'ちぇちゃん', nn = niceName(t);
-      var tap = mineP ? 'openChe(\'' + esc(t.id) + '\')' : (t.who === 'ちぇちゃん' ? 'openCheCat(\'' + esc(t.id) + '\')' : '');
-      r += '<div class="item"' + (tap ? ' onclick="' + tap + '"' : ' style="cursor:default"') + '><span class="dot ' + (t.who === 'お家' ? 'oie' : 'che') + '"></span><div class="mid"><div class="t">' + esc(nn.name) + (mineP ? ' 💙' : '') + '</div><div class="s">' + md(t.date) + '・' + esc(t.category || 'その他') + '</div></div><div class="a num">' + yen(t.amount) + '</div></div>';
+    // 2026-12-12 本人：わたちゃんの明細と並びをそろえる＝新しい日が上・日付ごとにまとめてその日の合計
+    var xs = m.txs.filter(f), tot = xs.reduce(function (a, t) { return a + t.amount; }, 0), r = '';
+    if (!xs.length) r = '<div class="list" style="margin:0"><div class="empty">なし</div></div>';
+    var byDate = {}, dates = [], WD = '日月火水木金土';
+    xs.forEach(function (t) { var d = t.date || '日付なし'; if (!byDate[d]) { byDate[d] = []; dates.push(d); } byDate[d].push(t); });
+    dates.sort(function (x, y) { return x < y ? 1 : x > y ? -1 : 0; });
+    dates.forEach(function (d, i) {
+      var dm = String(d).match(/^(\d{4})\/(\d{2})\/(\d{2})$/), lab = dm ? (+dm[2]) + '/' + (+dm[3]) + '（' + WD.charAt(new Date(+dm[1], +dm[2] - 1, +dm[3]).getDay()) + '）' : esc(d);
+      r += '<div class="dayhd"' + (i ? '' : ' style="margin-top:4px"') + '><span>' + lab + '</span><span class="num">' + yen(byDate[d].reduce(function (a, t) { return a + t.amount; }, 0)) + '</span></div><div class="list" style="margin:0">';
+      byDate[d].forEach(function (t) {
+        var mineP = t.payer === 'ちぇちゃん', nn = niceName(t);
+        var tap = mineP ? 'openChe(\'' + esc(t.id) + '\')' : (t.who === 'ちぇちゃん' ? 'openCheCat(\'' + esc(t.id) + '\')' : '');
+        r += '<div class="item"' + (tap ? ' onclick="' + tap + '"' : ' style="cursor:default"') + '><span class="dot ' + (t.who === 'お家' ? 'oie' : 'che') + '"></span><div class="mid"><div class="t">' + esc(nn.name) + '</div><div class="s">' + esc(t.category || 'その他') + (nn.dpay ? '・d払い' : '') + (mineP ? ' <span class="mk">💙</span>' : '') + '</div></div><div class="a num">' + yen(t.amount) + '</div></div>';
+      });
+      r += '</div>';
     });
-    return fold(id, title, yen(tot), r + '</div>');
+    return fold(id, title, yen(tot), r);
   };
   h += list('cfold-oie', '🏠 お家の明細', function (t) { return t.who === 'お家'; });
   h += list('cfold-che', '💙 ちぇちゃんの明細', function (t) { return t.who === 'ちぇちゃん'; });
