@@ -268,7 +268,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=c6efb963'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=379319d2'); });
 </script>
 </head>
 <body>
@@ -885,7 +885,7 @@ function openGuide() {
     h += step(2, '💙', '払う金額を見る', '「今月の精算」の金額を、10日までに');
     h += '<div class="gsec">下のボタン</div>';
     h += row('📊', '今月の家計', 'お家と自分で、いくら使ったか');
-    h += row('💙', '今月の精算', 'わたちゃんに払う金額');
+    h += row('💙', '今月の精算', 'ちぇちゃんが払う金額');
     h += row('📷', '払った分', 'お家の物を立て替えたら、ここに入れる（半分はわたちゃん持ち）');
   } else {
     h += '<div class="gsec">毎月やること</div>';
@@ -1344,7 +1344,7 @@ function viewCheSum() {
   if (s.undecided) notes.push('🗂️ 未確定 <b>' + s.undecided + '件</b>');
   if (s.todo.length) notes.push('✍️ 未入力 <b>' + s.todo.length + '件</b>');
   if (notes.length) h += '<div class="alert" style="cursor:default">' + notes.join('　') + '<span class="muted" style="font-size:11px">（金額が変わるかも）</span></div>';
-  h += '<div class="card hero"><div class="lbl">💙 わたちゃんに払う金額</div><div class="big num">' + yen(s.che) + '</div><div class="muted">' + md(m.info.pay) + ' 払い</div></div>';
+  h += '<div class="card hero"><div class="lbl">💙 ちぇちゃんが払う金額</div><div class="big num">' + yen(s.che) + '</div><div class="muted">' + md(m.info.pay) + ' 払い</div></div>';
   var c = '<table class="calc num">';
   c += '<tr><td colspan="3" class="sec" style="color:var(--oie)">🏠 半分ずつ</td></tr>';
   c += '<tr><td class="op"></td><td><a onclick="openHome()">お家の買い物 ›</a></td><td>' + yen(s.oie) + '</td></tr>';
@@ -1355,7 +1355,7 @@ function viewCheSum() {
   c += '<tr><td class="op">＋</td><td><a onclick="openCheMine()">ちぇちゃんだけの買い物 ›</a></td><td>' + yen(s.cheDetail - (s.chePaidChe || 0)) + '</td></tr>';
   m.itemsChe.forEach(function (i) { c += '<tr><td class="op">＋</td><td>' + esc(i.name) + '</td><td>' + (i.amount === '' || i.amount === null ? '<span style="color:var(--warn)">まだ</span>' : yen(i.amount)) + '</td></tr>'; });
   if (s.chePaidWata) c += '<tr><td class="op">−</td><td>立て替え（わた半分）</td><td>' + yen(s.chePaidWata) + '</td></tr>';
-  c += '<tr class="tot"><td class="op">＝</td><td>わたちゃんに払う金額</td><td>' + yen(s.che) + '</td></tr></table>';
+  c += '<tr class="tot"><td class="op">＝</td><td>ちぇちゃんが払う金額</td><td>' + yen(s.che) + '</td></tr></table>';
   if (s.quickWata) c += '<div class="muted" style="font-size:12px;margin-top:6px">⚡ すぐ返してもらう分 ' + yen(s.quickWata) + ' は、ここでは引かないよ（わたちゃんが別で払う）</div>';
   h += fold('cfold-calc', '🧾 計算', '', c);
   var list = function (id, title, f) {
