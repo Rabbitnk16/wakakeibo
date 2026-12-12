@@ -75,8 +75,10 @@ nav button.on .ic { filter: none; opacity: 1; }
 .chip { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: 10px; background: var(--soft); color: var(--sub); }
 .chip.new { background: var(--warn-bg); color: var(--warn); }
 .whobtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
-.whobtn { border: 2px solid transparent; border-radius: 14px; padding: 14px 4px; font-weight: 700; font-size: 16px; cursor: pointer; }
-.whobtn small { display: block; font-size: 11px; font-weight: 500; opacity: .8; }
+/* 2026-12-12 本人：ボタンが大きい・下に空白 → 高さ約48px、文字はまん中。「たぶんこれ」はおすすめのボタンだけ */
+.whobtn { border: 2px solid transparent; border-radius: 14px; padding: 6px 4px; min-height: 48px; font-weight: 700; font-size: 16px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
+.whobtn small { display: block; font-size: 10px; font-weight: 500; opacity: .8; margin-top: 1px; }
 .w-oie { background: var(--oie-bg); color: var(--oie); }
 .w-che { background: var(--che-bg); color: var(--che); }
 .w-wata { background: var(--wata-bg); color: var(--wata); }
@@ -260,7 +262,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=2e994817'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=c82ed263'); });
 </script>
 </head>
 <body>
@@ -453,7 +455,7 @@ function viewSort() {
   if (/🆕/.test(t.reason)) h += '<span class="chip new">🆕 はじめて</span>';
   if (t.memo) h += '<div class="muted" style="margin-top:8px">📝 ' + esc(t.memo) + '</div>';
   h += '<div class="whobtns">' + WHO.map(function (w) {
-    return '<button class="whobtn w-' + w.cls + (sug === w.key ? ' sug' : '') + '" onclick="pick(\'' + esc(t.id) + '\',\'' + w.key + '\')">' + w.short + (sug === w.key ? '<small>たぶんこれ</small>' : '<small>&nbsp;</small>') + '</button>';
+    return '<button class="whobtn w-' + w.cls + (sug === w.key ? ' sug' : '') + '" onclick="pick(\'' + esc(t.id) + '\',\'' + w.key + '\')">' + w.short + (sug === w.key ? '<small>たぶんこれ</small>' : '') + '</button>';
   }).join('') + '</div>';
   h += '<div class="subacts"><button class="link" onclick="openEdit(\'' + esc(t.id) + '\')">✏️ 名前・メモ</button><button class="link" onclick="skip(\'' + esc(t.id) + '\')">あとで</button><button class="link" onclick="markUnknown(\'' + esc(t.id) + '\', true)">❓ 覚えがない</button></div></div>';
   return h + unknownBox() + waitBox();
