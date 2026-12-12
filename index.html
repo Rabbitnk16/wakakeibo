@@ -268,7 +268,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=3b26ea79'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=dc472a57'); });
 </script>
 </head>
 <body>
@@ -1346,8 +1346,8 @@ function viewCheSum() {
   if (notes.length) h += '<div class="alert" style="cursor:default">' + notes.join('　') + '<span class="muted" style="font-size:11px">（金額が変わるかも）</span></div>';
   // 2026-12-12 本人：払う日を見出しの左に、金額の下にお家・ちぇちゃんの明細の合計
   var sumOf = function (w) { return m.txs.filter(function (t) { return t.who === w; }).reduce(function (a, t) { return a + t.amount; }, 0); };
-  h += '<div class="card hero"><div class="lbl"><span class="muted" style="font-weight:500">' + md(m.info.pay) + ' 払い</span>　💙 ちぇちゃんが払う金額</div><div class="big num">' + yen(s.che) + '</div>' +
-    '<div class="muted num" style="font-size:12px">🏠 お家の明細 ' + yen(sumOf('お家')) + '　💙 ちぇちゃんの明細 ' + yen(sumOf('ちぇちゃん')) + '</div></div>';
+  h += '<div class="card hero"><div class="muted" style="font-size:12px">' + md(m.info.pay) + '払い</div><div class="lbl">💙 ちぇちゃんが払う金額</div><div class="big num">' + yen(s.che) + '</div>' +
+    '<div class="num" style="display:flex;justify-content:space-around;font-size:13px;margin-top:4px"><span>お家：' + yen(sumOf('お家')) + '</span><span>ちぇ：' + yen(sumOf('ちぇちゃん')) + '</span></div></div>';
   var c = '<table class="calc num">';
   c += '<tr><td colspan="3" class="sec" style="color:var(--oie)">🏠 半分ずつ</td></tr>';
   c += '<tr><td class="op"></td><td><a onclick="openHome()">お家の買い物 ›</a></td><td>' + yen(s.oie) + '</td></tr>';
