@@ -213,6 +213,8 @@ details.raw pre { white-space: pre-wrap; background: var(--soft); padding: 8px; 
 details.fold { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); margin-bottom: 10px; overflow: hidden; }
 details.fold summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 16px; cursor: pointer; font-weight: 700; }
 details.fold summary::-webkit-details-marker { display: none; }
+details.enemy > summary::-webkit-details-marker, details.gfold > summary::-webkit-details-marker { display: none; }
+details.gfold[open] > summary .l b:first-child span.muted { display: inline-block; transform: rotate(90deg); }
 details.fold summary::before { content: '▸'; color: var(--sub); margin-right: 2px; transition: transform .2s; display: inline-block; }
 details.fold[open] summary::before { transform: rotate(90deg); }
 details.fold summary > span:first-child { flex: 1; }
@@ -268,7 +270,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=b5af9aac'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=db9940d2'); });
 </script>
 </head>
 <body>
@@ -1431,9 +1433,10 @@ function viewBud() {
     var e2 = en[2], over = e2.over;
     h += '<div class="card bighead"><div class="lbl">② 毎月の予算</div>';
     h += '<div class="big num ' + (over > 0 ? 'over' : 'under') + '">' + (over > 0 ? '+' + yen(over) + ' オーバー' : 'あと ' + yen(-over)) + '</div>';
-    h += '<div class="muted num">' + yen(e2.used) + ' ／ ' + yen(e2.budget) + '</div></div>';
+    h += '<div class="muted num">' + yen(e2.used) + ' ／ ' + yen(e2.budget) + '</div>';
+    // 2026-12-12 本人：情報が多い→「予算との差」カードはやめて、気をつけるところ（80%超え・オーバー）だけここに
+    h += budAlerts(en) + '</div>';
   }
-  if (hasBudget) h += diffCard(en);
   [1, 2, 3, 4].forEach(function (e) { h += enemyCard(e, en[e]); });
   if (hasBudget && can) h += '<button class="btn" style="width:100%" onclick="openBudget()">✏️ 予算を直す</button>';
   if (S.role === 'che' && S.bw === 'お家') h += '<p class="muted" style="font-size:12px;margin:8px 4px">お家の予算はわたちゃんが決めてるよ（見るだけ）。ちぇちゃんが立て替えたお家の買い物も入ってるよ</p>';
@@ -1442,32 +1445,22 @@ function viewBud() {
 }
 function budWhos() { return S.role === 'che' ? ['お家', 'ちぇちゃん'] : ['お家', 'わたちゃん']; }
 function canEditBud() { return S.role === 'che' ? S.bw === 'ちぇちゃん' : true; }
-/** 2026-12-05 本人：予算に対していまいくら差があるか、何がオーバーしてるかをひと目で */
-function diffCard(en) {
+/** 2026-12-12 本人：予算に対して気をつけるところだけ（費目ごと、80%超えで⚠️・オーバーで🔴） */
+function budAlerts(en) {
   var gs = {}, list = [];
   [2, 3, 4].forEach(function (e) { (en[e].rows || []).forEach(function (r) {
     if (!r.budget) return;
     var k = e + '|' + grpOf(r.category);
-    if (!gs[k]) { gs[k] = { g: grpOf(r.category), e: e, y: en[e].yearly, used: 0, b: 0, subs: [] }; list.push(gs[k]); }
-    gs[k].used += r.used; gs[k].b += r.budget; gs[k].subs.push(r);
+    if (!gs[k]) { gs[k] = { g: grpOf(r.category), e: e, used: 0, b: 0 }; list.push(gs[k]); }
+    gs[k].used += r.used; gs[k].b += r.budget;
   }); });
+  var warn = list.filter(function (x) { return x.used >= x.b * 0.8; }).sort(function (a, b) { return b.used / b.b - a.used / a.b; });
   if (!list.length) return '';
-  list.forEach(function (x) { x.d = x.b - x.used; });
-  list.sort(function (a, b) { return a.d - b.d; });
-  var over = list.filter(function (r) { return r.d < 0; });
-  var h = '<div class="card"><div class="row"><b>📋 予算との差</b><span class="' + (over.length ? 'over' : 'under') + '" style="font-size:13px;font-weight:700">' + (over.length ? '⚠️ オーバー ' + over.length + '件' : '✨ ぜんぶ予算内') + '</span></div>';
-  list.forEach(function (r) {
-    var pct = Math.min(100, r.used / r.b * 100), col = r.d < 0 ? 'var(--over)' : pct >= 80 ? 'var(--warn)' : 'var(--e' + r.e + ')';
-    h += '<div style="margin-top:10px"><div class="row" style="font-size:13px"><span>' + '①②③④'.charAt(r.e - 1) + ' <b>' + esc(r.g) + '</b>' + (r.y ? '<small class="muted">（年）</small>' : '') + '</span>';
-    h += '<span class="num"><span class="muted" style="font-size:11px">' + yen(r.used) + ' / ' + yen(r.b) + '</span>　' + (r.d < 0 ? '<b class="over">+' + yen(-r.d) + ' オーバー</b>' : '<b class="under">あと ' + yen(r.d) + '</b>') + '</span></div>';
-    h += '<div class="bar" style="margin-top:4px"><i style="width:' + pct.toFixed(1) + '%;background:' + col + '"></i></div>';
-    if (r.subs.length > 1 || r.subs[0].category !== r.g) h += '<div class="muted num" style="font-size:11px;margin-top:3px;line-height:1.6">' + r.subs.map(function (x) {
-      var d = x.budget - x.used;
-      return '└ ' + esc(x.category) + ' ' + yen(x.used) + '/' + yen(x.budget) + ' ' + (d < 0 ? '<span class="over">+' + yen(-d) + '</span>' : '<span class="under">あと' + yen(d) + '</span>');
-    }).join('<br>') + '</div>';
-    h += '</div>';
-  });
-  return h + '</div>';
+  if (!warn.length) return '<div class="under" style="font-size:13px;font-weight:700;margin-top:10px">✨ ぜんぶ予算内</div>';
+  return '<div style="margin-top:10px;text-align:left;font-size:13px;line-height:1.9">' + warn.map(function (x) {
+    var d = x.b - x.used;
+    return '<div class="row"><span>' + (d < 0 ? '🔴' : '⚠️') + ' ' + '①②③④'.charAt(x.e - 1) + ' <b>' + esc(x.g) + '</b></span><span class="num">' + (d < 0 ? '<b class="over">+' + yen(-d) + ' オーバー</b>' : '<b style="color:var(--warn)">あと ' + yen(d) + '</b> <span class="muted" style="font-size:11px">（' + Math.round(x.used / x.b * 100) + '%）</span>') + '</span></div>';
+  }).join('') + '</div>';
 }
 function enemyCard(e, d) {
   var E2 = ENEMIES[e], h = '<div class="enemy"><div class="eh" style="background:var(--e' + e + '-bg);color:var(--e' + e + ')">';
@@ -1476,30 +1469,36 @@ function enemyCard(e, d) {
   else if (d.budget) h += '<span class="' + (d.over > 0 ? 'over' : '') + '">' + yen(d.used) + '</span><small>/ ' + yen(d.budget) + (d.yearly ? '（年）' : '') + '</small>';
   else h += yen(d.yearly ? d.year : d.month) + '<small>' + (d.yearly ? '今年' : '今月') + '・予算なし</small>';
   h += '</div></div><div class="eb">';
+  // 2026-12-12 本人：①〜④とも ▸ で開け閉め。②だけ最初から開いておく
+  h = h.replace('<div class="enemy">', '<details class="enemy e1fold"' + (e === 2 ? ' open' : '') + '><summary style="list-style:none">').replace(/<\/div><div class="eb">$/, '</div></summary><div class="eb">');
   if (e === 1) {
-    h = h.replace('<div class="enemy">', '<details class="enemy e1fold"><summary style="list-style:none">').replace(/<\/div><div class="eb">$/, '</div></summary><div class="eb">');
     if (!d.rows.length) h += '<div class="empty" style="padding:12px">なし</div>';
     var gs = {}, order = [];
     d.rows.forEach(function (r) { var g = r.group || grpOf(r.name); if (!gs[g]) { gs[g] = []; order.push(g); } gs[g].push(r); });
     order.sort(function (a, b) { return grpRank(a) - grpRank(b); });
     order.forEach(function (g) {
-      var rs = gs[g], tot = rs.reduce(function (a, r) { return a + r.amount; }, 0), one = rs.length === 1 && rs[0].name === g;
+      var rs = gs[g], tot = rs.reduce(function (a, r) { return a + r.amount; }, 0), one = rs.length === 1; // 2026-12-12 本人：1つだけなら金額は1回だけ
       h += '<div class="brow"' + (one ? '' : ' style="border-bottom:none;padding-bottom:0"') + '><div class="l"><b>' + esc(g) + '</b><b class="num">' + yen(tot) + '</b></div></div>';
       if (!one) rs.forEach(function (r) { h += '<div class="brow" style="padding-left:14px;font-size:13px"><div class="l"><span>└ ' + esc(r.name) + '</span><span class="num">' + yen(r.amount) + '</span></div></div>'; });
     });
     return h + '</div></details>';
   } else {
     if (!d.rows.length) h += '<div class="empty" style="padding:12px">' + (d.yearly ? '今年はまだなし' : '今月はなし') + '</div>';
-    groupRows(d.rows).forEach(function (g) {
-      if (g.rows.length > 1 || g.rows[0].category !== g.name) {
-        h += '<div class="brow" style="border-bottom:none;padding-bottom:0"><div class="l"><b>' + esc(g.name) + '</b><b class="num">' + yen(g.used) + (g.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(g.budget) + '</span>' : '') + '</b></div>';
-        if (g.budget) h += '<div class="bar"><i style="width:' + Math.min(100, g.usedB / g.budget * 100).toFixed(1) + '%;background:' + (g.usedB > g.budget ? 'var(--over)' : 'var(--e' + e + ')') + '"></i></div><div class="r num"><span></span>' + (g.usedB > g.budget ? '<span class="over">+' + yen(g.usedB - g.budget) + '</span>' : '<span class="under">あと ' + yen(g.budget - g.usedB) + '</span>') + '</div>';
-        h += '</div>';
+    var gl = groupRows(d.rows).sort(function (a, b) { return (b.budget ? b.usedB / b.budget : -1) - (a.budget ? a.usedB / a.budget : -1) || b.used - a.used; }); // オーバーに近い順
+    gl.forEach(function (g) {
+      var sub = g.rows.length > 1 || g.rows[0].category !== g.name;
+      var top = '<div class="l"><b>' + (sub ? '<span class="muted" style="font-size:11px">▸ </span>' : '') + esc(g.name) + '</b><b class="num">' + yen(g.used) + (g.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(g.budget) + '</span>' : '') + '</b></div>';
+      if (g.budget) {
+        var pct = g.usedB / g.budget * 100, col = g.usedB > g.budget ? 'var(--over)' : pct >= 80 ? 'var(--warn)' : 'var(--e' + e + ')';
+        top += '<div class="bar"><i style="width:' + Math.min(100, pct).toFixed(1) + '%;background:' + col + '"></i></div><div class="r num"><span></span>' + (g.usedB > g.budget ? '<span class="over">+' + yen(g.usedB - g.budget) + ' オーバー</span>' : '<span class="under">あと ' + yen(g.budget - g.usedB) + '</span>') + '</div>';
       }
-      g.rows.forEach(function (r) { h += subRow(r, e, g.rows.length > 1 || g.rows[0].category !== g.name); });
+      if (!sub) { h += subRow(g.rows[0], e, false); return; }
+      h += '<details class="brow gfold"><summary style="list-style:none;cursor:pointer">' + top + '</summary>';
+      g.rows.forEach(function (r) { h += subRow(r, e, true); });
+      h += '</details>';
     });
   }
-  return h + '</div></div>';
+  return h + '</div></details>';
 }
 /** 費目ごとにまとめる（予算の大きい順） */
 function groupRows(rows) {
@@ -1513,7 +1512,7 @@ function subRow(r, e, indent) {
       h += '<div class="brow"' + (indent ? ' style="padding-left:14px;font-size:13px"' : '') + '><div class="l"><span>' + (indent ? '└ ' : '') + esc(r.category) + '</span><b class="num">' + yen(r.used) + (r.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(r.budget) + '</span>' : '') + '</b></div>';
       if (r.budget) {
         var pct = Math.min(100, r.used / r.budget * 100);
-        h += '<div class="bar"><i style="width:' + pct.toFixed(1) + '%;background:' + (r.over > 0 ? 'var(--over)' : 'var(--e' + e + ')') + '"></i></div>';
+        h += '<div class="bar"><i style="width:' + pct.toFixed(1) + '%;background:' + (r.over > 0 ? 'var(--over)' : pct >= 80 ? 'var(--warn)' : 'var(--e' + e + ')') + '"></i></div>';
         h += '<div class="r num"><span></span>' + (r.over > 0 ? '<span class="over">+' + yen(r.over) + '</span>' : '<span class="under">あと ' + yen(-r.over) + '</span>') + '</div>';
       } else {
 
