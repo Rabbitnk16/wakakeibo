@@ -213,6 +213,7 @@ details.raw pre { white-space: pre-wrap; background: var(--soft); padding: 8px; 
 details.fold { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); margin-bottom: 10px; overflow: hidden; }
 details.fold summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 16px; cursor: pointer; font-weight: 700; }
 details.fold summary::-webkit-details-marker { display: none; }
+.calc tr.tap { cursor: pointer; }
 details.enemy > summary::-webkit-details-marker, details.gfold > summary::-webkit-details-marker { display: none; }
 details.gfold[open] > summary .l b:first-child span.muted { display: inline-block; transform: rotate(90deg); }
 details.fold summary::before { content: '▸'; color: var(--sub); margin-right: 2px; transition: transform .2s; display: inline-block; }
@@ -270,7 +271,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=6de23609'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=7cf2ac1d'); });
 </script>
 </head>
 <body>
@@ -654,13 +655,14 @@ function viewSum() {
     '<div class="sumrow"><div><b>💙 ちぇちゃんから</b><small>' + payDay + ' 払い</small></div><b class="num" style="color:var(--che)">' + yen(s.che) + '</b></div>' +
     '<div class="sumrow"><div><b>💗 わたちゃん</b></div><b class="num" style="color:var(--wata)">' + yen(s.wata) + '</b></div></div>';
 
-  H.me += goalCard(m) + saveCard(m) + nwCard(m);
+  // 2026-12-12 本人：今月の貯金 → 貯金のくわしく → 収入・貯金 → 純資産 の順（後で <!--SAVE--> に差し込む）
+  H.me += goalCard(m) + saveCard(m) + '<!--SAVE-->' + nwCard(m);
 
   var notes = [];
   if (s.undecided) notes.push('<a onclick="go(\'sort\')">🗂️ 振り分け <b>' + s.undecided + '件</b> →</a>');
   if (s.waiting) notes.push('<a onclick="go(\'sort\')">🏷️ CSV待ち <b>' + s.waiting + '件</b> →</a>');
   if (s.unknown) notes.push('<a onclick="go(\'sort\')">❓ 覚えなし <b>' + s.unknown + '件</b> →</a>');
-  if (s.todoItems.length) notes.push('<a onclick="openFold(\'fold-fixed\')">✍️ 未入力 <b>' + s.todoItems.length + '件</b> →</a>');
+  if (s.todoItems.length) notes.push('<a onclick="todoNext()">✍️ 未入力 <b>' + s.todoItems.length + '件</b> →</a>');
   if (notes.length) H.pay += '<div class="alert">' + notes.join('　') + '</div>';
 
   H.gr += '<h2 style="margin-top:4px">何に使った？</h2><div class="card">' + donut(m.byCategory) + '</div>';
@@ -671,11 +673,16 @@ function viewSum() {
   // ▸ 計算のなかみ（ひとつの表に）
   var row = function (op, label, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="op">' + op + '</td><td>' + label + '</td><td>' + yen(v) + '</td></tr>'; };
   // 2026-12-12 本人：固定費は合計でなく項目の名前で1行ずつ（ちぇちゃんの画面と同じ）
-  var fixRows = function (k) { return m.items.filter(function (i) { return i.kubun === k; }).map(function (i) { return '<tr><td class="op">＋</td><td>' + esc(i.name) + '</td><td>' + (i.amount === '' || i.amount === null ? '<span style="color:var(--warn)">まだ</span>' : yen(i.amount)) + '</td></tr>'; }).join(''); };
+  // 2026-12-12 本人：「📌 固定費」のたたみはやめて、計算の行をタップして直す・足す
+  var fixRows = function (k) {
+    return m.items.filter(function (i) { return i.kubun === k; }).map(function (i) {
+      return '<tr class="tap" onclick="openItem(' + m.items.indexOf(i) + ')"><td class="op">＋</td><td>' + esc(i.name) + ' <span class="muted" style="font-size:11px">✎</span></td><td>' + (i.amount === '' || i.amount === null ? '<span style="color:var(--warn)">まだ ✍️</span>' : yen(i.amount)) + '</td></tr>';
+    }).join('') + '<tr class="tap" onclick="openItem(-1,\'' + k + '\')"><td class="op"></td><td class="muted" style="font-size:12px">＋ 項目を追加</td><td></td></tr>';
+  };
   var c = '<table class="calc num">';
   c += '<tr><td colspan="3" class="sec" style="color:var(--oie)">🏠 ふたりで半分ずつ</td></tr>';
   // 2026-12-12 本人：「お家（固定費・買い物）の半分」「個人買い物」「内 ちぇちゃんが立て替えた半分」（前は お家の半分／自分だけの買い物）
-  c += row('', '<a onclick="openHome()">お家の買い物 ›</a>', s.detail['お家']) + row('＋', 'お家の固定費（家賃など）', s.fixHalf) + row('÷2', '<b>ひとり分</b>', s.perPerson, 'tot');
+  c += row('', '<a onclick="openHome()">お家の買い物 ›</a>', s.detail['お家']) + fixRows('折半') + row('÷2', '<b>ひとり分</b>', s.perPerson, 'tot');
   c += '<tr><td colspan="3" class="sec" style="color:var(--che)">💙 ちぇちゃん</td></tr>';
   // 立て替えた分は「ちぇちゃんの半分」は使った分から外して、「わたちゃんの半分」だけを引く形で見せる（結果は同じ）
   c += halfTr(s, false) + row('＋', '個人買い物', s.detail['ちぇちゃん'] - (s.chePaidChe || 0)) + fixRows('ちぇちゃん'); // 2026-12-12 本人：大項目に名前があるので小項目の「ちぇちゃん／わたちゃん」はいらない
@@ -686,12 +693,12 @@ function viewSum() {
   c += '</table>';
   H.pay += fold('fold-calc', '🧾 計算', '', c);
 
-  // ▸ 固定費・手入力
+  // ▸ 収入・貯金（2026-12-12 本人：精算じゃなくて わたちゃんタブで）
   var f = '';
-  ['折半', 'ちぇちゃん', 'わたちゃん', '収支', 'カード合計'].forEach(function (k) {
+  ['収支', 'カード合計'].forEach(function (k) {
     var its = m.items.filter(function (i) { return i.kubun === k; });
     if (!its.length && k === 'カード合計') return;
-    f += '<div class="fxgroup">' + ({ '折半': '🏠 お家（半分ずつ）', 'ちぇちゃん': '💙 ちぇちゃん', 'わたちゃん': '💗 わたちゃん', '収支': '💰 収入・貯金', 'カード合計': '💳 カード（手入力）' })[k] + '</div>';
+    if (k === 'カード合計') f += '<div class="fxgroup">💳 カード（手入力）</div>';
     its.forEach(function (i) {
       var todo = i.amount === '' || i.amount === null;
       f += '<div class="fx" onclick="openItem(' + m.items.indexOf(i) + ')"><div class="n">' + esc(i.name) + (i.memo ? '<small>' + esc(i.memo) + '</small>' : '') + '</div>';
@@ -699,10 +706,12 @@ function viewSum() {
     });
     if (k !== 'カード合計') f += '<div class="fx" onclick="openItem(-1,\'' + k + '\')"><div class="n muted">＋ 項目を追加</div></div>';
   });
-  H.pay += fold('fold-fixed', '📌 固定費', s.todoItems.length ? '<span class="tag">' + s.todoItems.length + '件まだ</span>' : yen(fixed), f, S.openFold === 'fold-fixed');
+  var incTodo = m.items.filter(function (i) { return i.kubun === '収支' && i.monthly && (i.amount === '' || i.amount === null); }).length;
+  var incFold = fold('fold-income', '💰 収入・貯金', incTodo ? '<span class="tag">' + incTodo + '件まだ</span>' : '', f, S.openFold === 'fold-income');
 
   // ▸ 貯金（2026-11-18）：先取りした額と、ほんとうに増えた額
-  if (m.savings && m.savings.income) H.me += fold('fold-save', '🐷 貯金のくわしく', syen(m.savings.real), saveBody(m), S.openFold === 'fold-save');
+  var saveFold = m.savings && m.savings.income ? fold('fold-save', '🐷 貯金のくわしく', syen(m.savings.real), saveBody(m), S.openFold === 'fold-save') : '';
+  H.me = H.me.replace('<!--SAVE-->', saveFold + incFold);
 
   // ▸ カード代の入金
   var w = '<table class="calc num">' + row('', 'dカードの支払い（' + payDay + '）', s.cardTotal) + (s.smbcTotal ? row('＋', '三井住友カード', s.smbcTotal) : '') +
@@ -865,8 +874,8 @@ function nwCard(m) {
   if (!n || !(m.accounts || []).length) return '';
   var prev = hist.filter(function (x) { return x.month < new Date().toISOString().slice(0, 7); }).slice(-1)[0];
   var diff = prev ? n.total - prev.total : null;
-  var h = '<div class="card" onclick="openFold(\'fold-save\')" style="cursor:pointer">';
-  h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>💎 純資産</b><b class="num" style="font-size:20px;color:' + (n.total < 0 ? 'var(--wata)' : 'var(--oie)') + '">' + syen(n.total) + '</b></div>';
+  var h = '<div class="card" onclick="openAccounts()" style="cursor:pointer">';
+  h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>💎 純資産 <span class="muted" style="font-size:12px;font-weight:500">口座・貸し ›</span></b><b class="num" style="font-size:20px;color:' + (n.total < 0 ? 'var(--wata)' : 'var(--oie)') + '">' + syen(n.total) + '</b></div>';
   if (diff !== null) h += '<div class="num" style="font-size:12px;text-align:right;color:' + (diff >= 0 ? 'var(--oie)' : 'var(--wata)') + '">先月より ' + (diff >= 0 ? '＋' : '−') + yen(Math.abs(diff)) + (diff >= 0 ? ' 👍' : '') + '</div>';
   var cell = function (ic, lb, v, col) { return '<div style="flex:1;text-align:center"><div class="muted" style="font-size:11px">' + ic + ' ' + lb + '</div><div class="num" style="font-size:13px;font-weight:700' + (col ? ';color:' + col : '') + '">' + v + '</div></div>'; };
   h += '<div style="display:flex;gap:4px;margin-top:8px">' + cell('🛟', '守る', yen(n.cash)) + cell('🌱', '増やす', yen(n.invest)) + (n.lend ? cell('🤝', '貸してる', yen(n.lend)) : '') + cell('🔻', '借金', '−' + yen(n.debt), 'var(--wata)') + '</div>';
@@ -924,7 +933,7 @@ function syen(x) { return (x < 0 ? '−' : '') + yen(Math.abs(x)); }
 function pct(r) { return r === null || r === undefined ? '−' : Math.round(r * 100) + '%'; }
 function saveCard(m) {
   var v = m.savings;
-  if (!v || !v.income) return '<div class="card" style="font-size:13px"><a onclick="openFold(\'fold-fixed\')">🐷 収入を入れると貯金が出るよ →</a></div>';
+  if (!v || !v.income) return '<div class="card" style="font-size:13px"><a onclick="openFold(\'fold-income\')">🐷 収入を入れると貯金が出るよ →</a></div>';
   var neg = v.real < 0;
   return '<div class="card" onclick="openFold(\'fold-save\')" style="cursor:pointer">' +
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>🐷 今月の貯金</b>' +
@@ -954,9 +963,27 @@ function defBody(m) {
   b += '<tr onclick="openAccount(-1)" style="cursor:pointer"><td style="text-align:left" class="muted">＋ 口座を追加（貯金・NISAなど）</td><td></td></tr></table>';
   return b + '<div style="height:1px;background:var(--line);margin:14px 0"></div>';
 }
+/** 2026-12-12 本人：純資産をタップ → 口座と貸しの一覧（収入がない月でも開けるように） */
+function openAccounts() {
+  var acc = S.m.accounts || [], h = '<div class="grab"></div><b style="font-size:17px">💎 口座・貸し</b>';
+  var kinds = [['現金', '🛟 守る（現金）'], ['投資', '🌱 増やす（投資）'], ['貸している', '🤝 貸してる']];
+  kinds.forEach(function (k) {
+    var xs = acc.map(function (a, i) { return [a, i]; }).filter(function (x) { return (x[0].kind || '現金') === k[0]; });
+    if (!xs.length) return;
+    h += '<div class="fxgroup" style="margin-top:14px">' + k[1] + '</div>';
+    xs.forEach(function (x) {
+      var a = x[0], sub = a.kind === '貸している' && a.principal ? '元金 ' + yen(a.principal) + '・返してもらった ' + yen(a.principal - a.balance) : (a.base ? a.base + ' 時点' : '');
+      h += '<div class="fx" onclick="openAccount(' + x[1] + ')"><div class="n">' + esc(a.name) + (sub ? '<small>' + sub + '</small>' : '') + '</div><div class="v num">' + yen(a.balance) + '</div></div>';
+    });
+  });
+  h += '<div class="fx" onclick="openAccount(-1)"><div class="n muted">＋ 口座を追加（貯金・NISA・貸しなど）</div></div>';
+  h += '<div class="btns"><button class="btn primary" onclick="closeSheet()">とじる</button></div>';
+  openSheet(h);
+}
 function openAccount(i) {
   var a = i >= 0 ? S.m.accounts[i] : { row: 0, name: '', balance: '', kind: '現金', memo: '' };
-  E = { acc: a };
+  E = { acc: a, idx: i };
+  if (a.row && a.kind === '貸している') return openLend(a);
   var h = '<div class="grab"></div><b style="font-size:17px">' + (a.row ? esc(a.name) : '口座を追加') + '</b>';
   h += '<label class="f">名前</label><input class="in" id="a-name" value="' + esc(a.name) + '" placeholder="例：三菱UFJ（貯金）">';
   h += '<label class="f">今の残高</label><input class="in num" id="a-bal" type="number" inputmode="numeric" value="' + a.balance + '">';
@@ -966,6 +993,47 @@ function openAccount(i) {
   h += '<div class="btns">' + (a.row ? '<button class="btn" style="flex:.6;color:var(--wata)" onclick="saveAccountEdit(true)">消す</button>' : '') + '<button class="btn" onclick="closeSheet()">やめる</button><button class="btn primary" id="a-save" onclick="saveAccountEdit()">保存</button></div>';
   openSheet(h);
 }
+/** 貸してるお金：元金・残金・返してもらった記録、と「＋ 返してもらった」 */
+function openLend(a) {
+  var paid = (a.repays || []).reduce(function (s, x) { return s + x.amount; }, 0);
+  var h = '<div class="grab"></div><b style="font-size:17px">🤝 ' + esc(a.name) + '</b>';
+  h += '<div class="card" style="margin:12px 0 0;padding:12px 14px"><div class="row"><span class="muted">残金</span><b class="num" style="font-size:22px">' + yen(a.balance) + '</b></div>';
+  if (a.principal) { var r = Math.max(0, Math.min(1, 1 - a.balance / a.principal)); h += '<div class="bar" style="margin-top:6px"><i style="width:' + (r * 100).toFixed(1) + '%;background:var(--oie)"></i></div><div class="row muted num" style="font-size:12px;margin-top:4px"><span>元金 ' + yen(a.principal) + '</span><span>返ってきた ' + Math.round(r * 100) + '%</span></div>'; }
+  h += '</div>';
+  h += '<b style="display:block;margin-top:16px">＋ 返してもらった</b>';
+  h += '<div style="display:flex;gap:8px"><input class="in" id="r-date" type="date" value="' + new Date().toISOString().slice(0, 10) + '" style="flex:1"><input class="in num" id="r-amt" type="number" inputmode="numeric" placeholder="金額" style="flex:1"></div>';
+  h += '<input class="in" id="r-memo" placeholder="メモ（なくてOK）" style="margin-top:8px">';
+  h += '<button class="btn primary" id="r-save" style="width:100%;margin-top:8px" onclick="saveRepay()">記録する（残金がへるよ）</button>';
+  h += '<b style="display:block;margin-top:18px">返してもらった記録 <span class="muted num" style="font-weight:500;font-size:12px">' + (a.repays || []).length + '回・' + yen(paid) + '</span></b>';
+  if (!(a.repays || []).length) h += '<div class="empty" style="padding:10px">まだないよ</div>';
+  (a.repays || []).forEach(function (x) {
+    h += '<div class="fx"><div class="n num">' + esc(x.date) + (x.memo ? '<small>' + esc(x.memo) + '</small>' : '') + '</div><div class="v num">' + yen(x.amount) + ' <a style="font-size:12px;color:var(--sub);margin-left:6px" onclick="delRepay(' + x.row + ')">消す</a></div></div>';
+  });
+  h += '<details class="more" style="margin-top:14px"><summary>▸ 名前・元金・残金を直す</summary>';
+  h += '<label class="f">名前</label><input class="in" id="a-name" value="' + esc(a.name) + '">';
+  h += '<label class="f">元金（最初に貸した合計）</label><input class="in num" id="a-prin" type="number" inputmode="numeric" value="' + (a.principal === '' ? '' : a.principal) + '">';
+  h += '<label class="f">残金</label><input class="in num" id="a-bal" type="number" inputmode="numeric" value="' + a.balance + '">';
+  h += '<input type="hidden" id="a-kind" value="貸している">';
+  h += '<div class="btns"><button class="btn" style="flex:.6;color:var(--wata)" onclick="saveAccountEdit(true)">消す</button><button class="btn primary" id="a-save" onclick="saveAccountEdit()">保存</button></div></details>';
+  h += '<div class="btns"><button class="btn" onclick="openAccounts()">‹ 一覧へ</button><button class="btn primary" onclick="closeSheet()">とじる</button></div>';
+  openSheet(h);
+}
+function afterAcc(accs, msg) {
+  S.m.accounts = accs; var a = accs.filter(function (x) { return x.row === E.acc.row; })[0];
+  call('getMonth', S.period).then(function (m) { setMonth(m); var i = (S.m.accounts || []).findIndex(function (x) { return a && x.row === a.row; }); if (i >= 0) openAccount(i); }).catch(fail);
+  toast(msg);
+}
+function saveRepay() {
+  var amt = Number($('r-amt').value);
+  if (!(amt > 0)) return toast('金額を入れてね');
+  $('r-save').disabled = true;
+  call('addRepay', E.acc.row, $('r-date').value.replace(/-/g, '/'), amt, $('r-memo').value.trim())
+    .then(function (accs) { afterAcc(accs, yen(amt) + ' 返してもらったよ'); }).catch(function (e) { $('r-save').disabled = false; fail(e); });
+}
+function delRepay(row) {
+  if (!confirm('この記録を消す？（残金が戻るよ）')) return;
+  call('deleteRepay', E.acc.row, row).then(function (accs) { afterAcc(accs, '消したよ'); }).catch(fail);
+}
 function saveAccountEdit(remove) {
   var a = E.acc, patch = remove ? { remove: true } : { name: $('a-name').value.trim(), kind: $('a-kind').value };
   if (!remove) {
@@ -973,6 +1041,7 @@ function saveAccountEdit(remove) {
     var bal = $('a-bal').value.trim();
     if (bal === '' || !(Number(bal) >= 0)) return toast('残高を入れてね');
     if (Number(bal) !== a.balance) patch.balance = Number(bal);
+    if ($('a-prin')) { var pr = $('a-prin').value.trim(); if (pr !== String(a.principal === undefined ? '' : a.principal)) patch.principal = pr === '' ? '' : Number(pr); }
   }
   $('a-save').disabled = true; S.openFold = 'fold-save';
   call('saveAccount', a.row, patch).then(function () { return call('getMonth', S.period); })
@@ -1076,8 +1145,14 @@ function shareSummary() {
 function fold(id, title, right, body, open) {
   return '<details class="fold" id="' + id + '"' + (open ? ' open' : '') + '><summary><span>' + title + '</span><span class="num muted">' + right + '</span></summary><div class="foldbody">' + body + '</div></details>';
 }
-function openFold(id) { var want = /fold-(save|loan)/.test(id) ? 'me' : /fold-(calc|fixed|flow)/.test(id) ? 'pay' : S.sumTab; if (want && want !== (S.sumTab || 'pay')) { S.sumTab = want; S.openFold = id; render(); } S.openFold = id; var d = $(id); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth' }); } }
+function openFold(id) { var want = /fold-(save|loan|income)/.test(id) ? 'me' : /fold-(calc|flow)/.test(id) ? 'pay' : S.sumTab; if (want && want !== (S.sumTab || 'pay')) { S.sumTab = want; S.openFold = id; render(); } S.openFold = id; var d = $(id); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth' }); } }
 
+/** 2026-12-12：未入力の項目を順番に入れる（収入は わたちゃんタブで） */
+function todoNext() {
+  var its = S.m.items, i = its.findIndex(function (x) { return x.monthly && (x.amount === '' || x.amount === null) && x.kubun !== '収支'; });
+  if (i >= 0) return openItem(i);
+  openFold('fold-income');
+}
 function openItem(idx, kubun) {
   var it = idx >= 0 ? S.m.items[idx] : { kubun: kubun, name: '', amount: '', memo: '', monthly: false, inDeposit: false, isNew: true };
   E = { item: it };
@@ -1366,6 +1441,15 @@ function viewCheSum() {
   c += '<tr class="tot"><td class="op">＝</td><td>ちぇちゃんが払う金額</td><td>' + yen(s.che) + '</td></tr></table>';
   if (s.quickWata) c += '<div class="muted" style="font-size:12px;margin-top:6px">⚡ すぐ返してもらう分 ' + yen(s.quickWata) + ' は、ここでは引かないよ（わたちゃんが別で払う）</div>';
   h += fold('cfold-calc', '🧾 計算', '', c);
+  // 2026-12-12 本人：ちぇちゃんの借りてる分（毎月の精算に「貸しの返済」で足す）。見るだけ
+  if (m.loan) {
+    var L = m.loan, paid = (L.repays || []).reduce(function (a, x) { return a + x.amount; }, 0), lb = '';
+    if (L.principal) { var rr = Math.max(0, Math.min(1, 1 - L.balance / L.principal)); lb += '<div class="bar" style="margin-top:4px"><i style="width:' + (rr * 100).toFixed(1) + '%;background:var(--che)"></i></div><div class="row muted num" style="font-size:12px;margin:4px 0 8px"><span>元金 ' + yen(L.principal) + '</span><span>返した ' + Math.round(rr * 100) + '%</span></div>'; }
+    lb += '<div class="muted" style="font-size:12px;margin-bottom:6px">毎月の精算の「貸しの返済」で返してるよ。払う日が来たら自動でここに入るよ</div>';
+    lb += '<div class="muted num" style="font-size:12px">返した記録 ' + (L.repays || []).length + '回・' + yen(paid) + '</div>';
+    (L.repays || []).forEach(function (x) { lb += '<div class="brow"><div class="l"><span class="num">' + esc(x.date) + (/^精算/.test(x.memo) ? ' <span class="muted" style="font-size:11px">' + esc(x.memo) + '</span>' : '') + '</span><span class="num">' + yen(x.amount) + '</span></div></div>'; });
+    h += fold('cfold-loan', '🤝 わたちゃんへの返済', 'のこり ' + yen(L.balance), lb);
+  }
   var list = function (id, title, f) {
     // 2026-12-12 本人：わたちゃんの明細と並びをそろえる＝新しい日が上・日付ごとにまとめてその日の合計
     var xs = m.txs.filter(f), tot = xs.reduce(function (a, t) { return a + t.amount; }, 0), r = '';
@@ -1612,6 +1696,7 @@ function viewImp() {
   h += '<button class="chebtn" onclick="openChe()"><span class="ic2">📷</span><span>ちぇちゃんが払った分</span></button>';
   h += '<button class="chebtn" onclick="openCash()"><span class="ic2">💴</span><span>現金で払った分</span></button>';
   h += '<label class="drop" style="margin-top:4px"><b>📥 dカードのCSVを選ぶ</b><input type="file" accept=".csv,text/csv" onchange="pickFile(this)"></label>';
+  // 2026-12-13 本人：LINEはつながず、アプリで見られればOK → ボタンは出さない（openLine と裏側の通知は残してある。使うときはこの行を戻す）
   h += '<h2>最近の取り込み</h2>';
   if (!S.log) { call('getImportLog').then(function (l) { S.log = l; if (S.tab === 'imp') render(); }).catch(fail); return h + '<div class="list"><div class="empty">…</div></div>'; }
   h += '<div class="list">' + (S.log.length ? S.log.map(function (l) {
@@ -1619,6 +1704,30 @@ function viewImp() {
   }).join('') : '<div class="empty">まだないよ</div>') + '</div>';
   return h;
 }
+/** 2026-12-13 本人：ちぇちゃんのスマホにLINEで精算のお知らせ */
+function openLine(st) {
+  if (!st) { openSheet('<div class="grab"></div><div class="card loading"><span class="spin"></span><div>確認中…</div></div>'); return call('lineStatus').then(openLine).catch(fail); }
+  var h = '<div class="grab"></div><b style="font-size:17px">💬 ちぇちゃんへのLINE通知</b>';
+  h += '<p class="muted" style="font-size:13px">送るのは2つだけ：<br>① 精算が決まった日（25日）に「今月の払う金額」<br>② 払う日の前日に「明日は精算の日だよ」<br>（9〜21時のあいだに、同じお知らせは1回だけ）</p>';
+  if (st.has) {
+    h += '<div class="alert" style="cursor:default">✅ つながってるよ' + (st.last ? '<br><span class="muted" style="font-size:11px">最後に送った：' + esc(st.last) + '</span>' : '') + '</div>';
+    h += '<button class="btn" style="width:100%" id="l-test" onclick="lineTest()">テストを送る</button>';
+    h += '<button class="btn" style="width:100%;margin-top:8px;color:var(--wata)" onclick="call(\'removeLineToken\').then(openLine).catch(fail)">通知をやめる（トークンを消す）</button>';
+  } else {
+    h += '<ol class="steps"><li>LINE公式アカウントを作って、Messaging API を使えるようにする</li><li>LINE Developers の「チャネルアクセストークン（長期）」を発行してコピー</li><li>下に貼って保存</li><li>ちぇちゃんに、その公式アカウントを友だち追加してもらう</li></ol>';
+    h += '<input class="in" id="l-tok" type="password" autocomplete="off" placeholder="チャネルアクセストークン">';
+    h += '<button class="btn primary" style="width:100%;margin-top:8px" id="l-save" onclick="lineSave()">保存</button>';
+    h += '<p class="muted" style="font-size:11px">トークンはわかけいぼの裏側の保存場所に入って、スプシには書かれないよ。友だち全員に届く送り方なので、友だちはちぇちゃん（とわたちゃん）だけにしてね</p>';
+  }
+  h += '<div class="btns"><button class="btn primary" onclick="closeSheet()">とじる</button></div>';
+  openSheet(h);
+}
+function lineSave() {
+  var t = $('l-tok').value.trim(); if (!t) return toast('トークンを貼ってね');
+  $('l-save').disabled = true;
+  call('saveLineToken', t).then(function (r) { toast('つながったよ' + (r.name ? '（' + r.name + '）' : '')); call('lineStatus').then(openLine); }).catch(function (e) { $('l-save').disabled = false; fail(e); });
+}
+function lineTest() { $('l-test').disabled = true; call('testLine').then(function (st) { toast('LINEに送ったよ'); openLine(st); }).catch(function (e) { $('l-test').disabled = false; fail(e); }); }
 function pickFile(inp) {
   var f = inp.files[0]; if (!f) return;
   if (f.size > 2 * 1024 * 1024) return toast('ファイルが大きすぎるよ（2MBまで）');
