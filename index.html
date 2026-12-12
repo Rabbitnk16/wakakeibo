@@ -268,7 +268,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=1c4c2819'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=b5af9aac'); });
 </script>
 </head>
 <body>
@@ -1421,7 +1421,7 @@ function viewBud() {
   var ws = budWhos();
   if (ws.indexOf(S.bw) < 0) S.bw = ws[0];
   var b = S.m.budget && S.m.budget[S.bw], h = '';
-  h += '<div class="sumseg">' + ws.map(function (w) { var x = whoOf(w); return '<button class="' + (S.bw === w ? 'on' : '') + '" onclick="S.bw=\'' + w + '\';render()">' + (w === 'お家' ? '🏠 ' : w === 'ちぇちゃん' ? '💙 ' : '💗 ') + esc(w) + 'の予算</button>'; }).join('') + '</div>';
+  h += '<div class="sumseg" style="grid-template-columns:repeat(' + ws.length + ',1fr)">' + ws.map(function (w) { var x = whoOf(w); return '<button class="' + (S.bw === w ? 'on' : '') + '" onclick="S.bw=\'' + w + '\';render()">' + (w === 'お家' ? '🏠 ' : w === 'ちぇちゃん' ? '💙 ' : '💗 ') + esc(w) + 'の予算</button>'; }).join('') + '</div>';
   if (!b) return h + '<div class="empty">読み込み中…</div>';
   var en = b.enemies, can = canEditBud();
   var hasBudget = Object.keys(b.budgets).length > 0;
