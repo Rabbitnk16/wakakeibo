@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=542398ab'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=e5780a9c'); });
 </script>
 </head>
 <body>
@@ -354,7 +354,27 @@ function catOptions(sel) {
 }
 function whoOf(k) { return WHO.filter(function (w) { return w.key === k; })[0]; }
 function title(t) { return t.shown || t.name; }
-function undecided() { return S.m ? S.m.txs.filter(function (t) { return t.status !== '確定' || !t.who; }) : []; }
+// 2026-12-12 本人：店名のない速報（Mastercard加盟店など）はCSVが来るまでだれの分かわからない → 「あと◯件」に数えず、振り分けの下に別の一覧
+function waitsCsv(t) {
+  var n = String(t.name || '').replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\s/g, '');
+  return t.source === 'dカード速報' && /^(visa|mastercard|master|jcb)?加盟店$/i.test(n) && (t.status !== '確定' || !t.who);
+}
+function undecided() { return S.m ? S.m.txs.filter(function (t) { return (t.status !== '確定' || !t.who) && !waitsCsv(t); }) : []; }
+function waitingCsv() { return S.m ? S.m.txs.filter(waitsCsv) : []; }
+function waitBox() {
+  var w = waitingCsv();
+  if (!w.length) return '';
+  w = w.slice().sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
+  var tot = w.reduce(function (a, t) { return a + t.amount; }, 0), WD = '日月火水木金土';
+  var h = '<div class="dayhd" style="margin-top:22px"><span>🏷️ CSVが来たら振り分け（' + w.length + '件）</span><span class="num">' + yen(tot) + '</span></div>';
+  h += '<p class="muted" style="font-size:12px;margin:0 6px 6px">店名がまだわからない速報だよ。25日ごろdカードのCSVを取り込むと本物の店名になって、上の振り分けに出てくる。わかる分はタップして先に決めてもOK</p><div class="list">';
+  w.forEach(function (t) {
+    var m = String(t.date).match(/^(\d{4})\/(\d{2})\/(\d{2})$/), lab = m ? (+m[2]) + '/' + (+m[3]) + '（' + WD.charAt(new Date(+m[1], +m[2] - 1, +m[3]).getDay()) + '）' : esc(t.date);
+    h += '<div class="item" onclick="openEdit(\'' + esc(t.id) + '\')"><span class="dot none"></span><div class="mid"><div class="t">' + lab + '</div>';
+    h += '<div class="s">' + esc(t.memo || '店名はCSV待ち') + '</div></div><div class="a num">' + yen(t.amount) + '</div></div>';
+  });
+  return h + '</div>';
+}
 var tt;
 function toast(msg) { var el = document.getElementById('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { el.classList.remove('on'); }, 2400); }
 function $(id) { return document.getElementById(id); }
@@ -391,7 +411,7 @@ function render() {
 function viewSort() {
   var all = S.m.txs.length, list = undecided();
   if (!all) return '<div class="card done"><div class="big">📭</div><p><b>この月の明細はまだないよ</b></p><button class="btn primary" onclick="go(\'imp\')">取り込みへ</button></div>';
-  if (!list.length) return '<div class="card done"><div class="big">🎉</div><p><b>全部振り分けできたよ！</b></p><button class="btn primary" onclick="go(\'sum\')">まとめを見る</button></div>';
+  if (!list.length) return '<div class="card done"><div class="big">🎉</div><p><b>全部振り分けできたよ！</b></p><button class="btn primary" onclick="go(\'sum\')">まとめを見る</button></div>' + waitBox();
   var rest = list.filter(function (t) { return !S.skipped[t.id]; });
   if (!rest.length) { S.skipped = {}; rest = list; }
   var t = rest[0], sug = t.who;
@@ -410,7 +430,7 @@ function viewSort() {
     return '<button class="whobtn w-' + w.cls + (sug === w.key ? ' sug' : '') + '" onclick="pick(\'' + esc(t.id) + '\',\'' + w.key + '\')">' + w.short + (sug === w.key ? '<small>たぶんこれ</small>' : '<small>&nbsp;</small>') + '</button>';
   }).join('') + '</div>';
   h += '<div class="subacts"><button class="link" onclick="openEdit(\'' + esc(t.id) + '\')">✏️ 名前・メモ</button><button class="link" onclick="skip(\'' + esc(t.id) + '\')">あとで</button></div></div>';
-  return h;
+  return h + waitBox();
 }
 // 2026-11-18（本人：振り分けがうまくつながらない）：続けてタップすると、前のタップの返事で後のタップが「まだ」に戻っていた。
 // → 保存は軽い返事だけにして、全部の保存が終わってから1回だけ最新を読み直す。読み直しの間にタップしたものは画面の状態を優先
@@ -586,6 +606,7 @@ function viewSum() {
 
   var notes = [];
   if (s.undecided) notes.push('<a onclick="go(\'sort\')">🗂️ 振り分け <b>' + s.undecided + '件</b> →</a>');
+  if (s.waiting) notes.push('<a onclick="go(\'sort\')">🏷️ CSV待ち <b>' + s.waiting + '件</b> →</a>');
   if (s.todoItems.length) notes.push('<a onclick="openFold(\'fold-fixed\')">✍️ 未入力 <b>' + s.todoItems.length + '件</b> →</a>');
   if (notes.length) H.pay += '<div class="alert">' + notes.join('　') + '</div>';
 
@@ -990,7 +1011,7 @@ function shareSummary() {
   if (top.length) lines.push('', 'お家でよく使ったもの', top.join('\n'));
   // ちぇちゃんに送るので、まだの項目はお家・ちぇちゃんの分だけ（わたちゃん個人の項目は出さない）
   var todo = m.items.filter(function (i) { return (i.kubun === '折半' || i.kubun === 'ちぇちゃん') && i.monthly && (i.amount === '' || i.amount === null); }).map(function (i) { return i.name; });
-  if (s.undecided || todo.length) lines.push('', '※まだ途中の金額だよ（' + [s.undecided ? '振り分け中' : '', todo.length ? todo.join('・') + 'がまだ' : ''].filter(Boolean).join('、') + '）');
+  if (s.undecided || s.waiting || todo.length) lines.push('', '※まだ途中の金額だよ（' + [s.undecided || s.waiting ? '振り分け中' : '', todo.length ? todo.join('・') + 'がまだ' : ''].filter(Boolean).join('、') + '）');
   lines.push('', 'くわしくはアプリで見てね📱');
   var text = lines.join('\n');
   if (navigator.share) navigator.share({ text: text }).catch(function () {});
