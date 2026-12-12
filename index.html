@@ -268,7 +268,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=379319d2'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=3b26ea79'); });
 </script>
 </head>
 <body>
@@ -1134,7 +1134,7 @@ function bars(tr) {
   });
   var last = tr[tr.length - 1];
   var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="月ごとの明細の合計">' + svg + '</svg>';
-  h += '<div class="legend num" style="grid-template-columns:repeat(3,auto);justify-content:start;gap:4px 14px">' + WHO.map(function (w) { return '<span><i style="background:var(--' + w.cls + ')"></i>' + w.short + '</span>'; }).join('') + '</div>';
+  h += '<div class="legend num" style="grid-template-columns:repeat(3,auto);justify-content:start;gap:4px 14px">' + WHO.filter(function (w) { return S.role !== 'che' || w.key !== 'わたちゃん'; }).map(function (w) { return '<span><i style="background:var(--' + w.cls + ')"></i>' + (S.role === 'che' ? w.key : w.short) + '</span>'; }).join('') + '</div>';
   return h;
 }
 
@@ -1344,7 +1344,10 @@ function viewCheSum() {
   if (s.undecided) notes.push('🗂️ 未確定 <b>' + s.undecided + '件</b>');
   if (s.todo.length) notes.push('✍️ 未入力 <b>' + s.todo.length + '件</b>');
   if (notes.length) h += '<div class="alert" style="cursor:default">' + notes.join('　') + '<span class="muted" style="font-size:11px">（金額が変わるかも）</span></div>';
-  h += '<div class="card hero"><div class="lbl">💙 ちぇちゃんが払う金額</div><div class="big num">' + yen(s.che) + '</div><div class="muted">' + md(m.info.pay) + ' 払い</div></div>';
+  // 2026-12-12 本人：払う日を見出しの左に、金額の下にお家・ちぇちゃんの明細の合計
+  var sumOf = function (w) { return m.txs.filter(function (t) { return t.who === w; }).reduce(function (a, t) { return a + t.amount; }, 0); };
+  h += '<div class="card hero"><div class="lbl"><span class="muted" style="font-weight:500">' + md(m.info.pay) + ' 払い</span>　💙 ちぇちゃんが払う金額</div><div class="big num">' + yen(s.che) + '</div>' +
+    '<div class="muted num" style="font-size:12px">🏠 お家の明細 ' + yen(sumOf('お家')) + '　💙 ちぇちゃんの明細 ' + yen(sumOf('ちぇちゃん')) + '</div></div>';
   var c = '<table class="calc num">';
   c += '<tr><td colspan="3" class="sec" style="color:var(--oie)">🏠 半分ずつ</td></tr>';
   c += '<tr><td class="op"></td><td><a onclick="openHome()">お家の買い物 ›</a></td><td>' + yen(s.oie) + '</td></tr>';
@@ -1375,7 +1378,8 @@ function viewCheSum() {
       });
       r += '</div>';
     });
-    // 2026-12-12 本人：たたまず常に表示
+    // 2026-12-12 本人：お家の明細は ▸ で開く、ちぇちゃんの明細は常に表示
+    if (id === 'cfold-oie') return fold(id, title, yen(tot), r);
     return '<div class="row" id="' + id + '" style="margin:22px 4px 2px;font-size:16px"><b>' + title + '</b><span class="num muted">' + yen(tot) + '</span></div>' + r;
   };
   h += list('cfold-oie', '🏠 お家の明細', function (t) { return t.who === 'お家'; });
@@ -1389,10 +1393,10 @@ function viewCheKakei() {
   var diff = function (a, b) { var d = a - b; return b ? '<span class="muted" style="font-size:11px">先月比 ' + (d >= 0 ? '+' : '−') + yen(Math.abs(d)) + '</span>' : ''; };
   h += '<div class="card" style="padding:4px 16px">' +
     '<div class="sumrow"><div><b>🏠 お家</b></div><div style="text-align:right"><b class="num" style="color:var(--oie)">' + yen(n.oie) + '</b><br>' + diff(n.oie, k.prev.oie) + '</div></div>' +
-    '<div class="sumrow"><div><b>💙 自分</b></div><div style="text-align:right"><b class="num" style="color:var(--che)">' + yen(n.che) + '</b><br>' + diff(n.che, k.prev.che) + '</div></div></div>';
+    '<div class="sumrow"><div><b>💙 ちぇちゃん</b></div><div style="text-align:right"><b class="num" style="color:var(--che)">' + yen(n.che) + '</b><br>' + diff(n.che, k.prev.che) + '</div></div></div>';
   if (k.up.length) h += '<div class="alert" style="cursor:default">📈 ' + k.up.map(function (u) { return esc(u.category) + ' +' + yen(u.diff); }).join('・') + '</div>';
   h += '<h2>🏠 お家</h2><div class="card">' + donut(n.catOie) + '</div>';
-  h += '<h2>💙 自分 <a style="font-size:12px;font-weight:500" onclick="openCheMine()">内訳・カテゴリを直す ›</a></h2><div class="card">' + donut(n.catChe) + '</div>';
+  h += '<h2>💙 ちぇちゃん <a style="font-size:12px;font-weight:500" onclick="openCheMine()">内訳・カテゴリを直す ›</a></h2><div class="card">' + donut(n.catChe) + '</div>';
   h += '<h2>月ごと</h2><div class="card">' + bars(k.trend) + '</div>';
   return h;
 }
@@ -1416,7 +1420,7 @@ function viewBud() {
   var ws = budWhos();
   if (ws.indexOf(S.bw) < 0) S.bw = ws[0];
   var b = S.m.budget && S.m.budget[S.bw], h = '';
-  h += '<div class="sumseg">' + ws.map(function (w) { var x = whoOf(w); return '<button class="' + (S.bw === w ? 'on' : '') + '" onclick="S.bw=\'' + w + '\';render()">' + (w === 'お家' ? '🏠 ' : w === 'ちぇちゃん' ? '💙 ' : '💗 ') + esc(x ? x.short : w) + 'の予算</button>'; }).join('') + '</div>';
+  h += '<div class="sumseg">' + ws.map(function (w) { var x = whoOf(w); return '<button class="' + (S.bw === w ? 'on' : '') + '" onclick="S.bw=\'' + w + '\';render()">' + (w === 'お家' ? '🏠 ' : w === 'ちぇちゃん' ? '💙 ' : '💗 ') + esc(w) + 'の予算</button>'; }).join('') + '</div>';
   if (!b) return h + '<div class="empty">読み込み中…</div>';
   var en = b.enemies, can = canEditBud();
   var hasBudget = Object.keys(b.budgets).length > 0;
