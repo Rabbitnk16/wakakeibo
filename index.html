@@ -126,7 +126,7 @@ label.f { display: block; font-size: 12px; color: var(--sub); margin: 14px 0 4px
 .seg button.on { opacity: 1; border-color: currentColor; }
 .toggle { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; cursor: pointer; }
 .toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
-details.more { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.more { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 2px; }
 details.more summary { list-style: none; cursor: pointer; color: var(--sub); font-size: 13px; padding: 4px 0; }
 details.more summary::-webkit-details-marker { display: none; }
 details.more[open] summary { color: var(--ink); }
@@ -268,7 +268,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=7947c712'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=48ff3e73'); });
 </script>
 </head>
 <body>
@@ -578,7 +578,7 @@ function openEdit(id) {
   h += '<label class="f">カテゴリ</label><select class="in" id="e-cat">' + catOptions(t.category) + '</select>';
   h += '<label class="f">メモ（何に使ったか）</label><input class="in" id="e-memo" value="' + esc(t.memo) + '" placeholder="例：ちぇちゃんの誕生日プレゼント">';
   E.enemy = t.enemy;
-  h += '<details class="more"><summary>▸ くわしく</summary>';
+  h += '<div class="more">';   // 2026-12-12 本人：隠さずにそのまま出す
   h += '<label class="f">4つの敵（いまは ' + '①②③④'.charAt(t.enemyEff - 1) + ' ' + ENEMIES[t.enemyEff].name + '）</label><div class="eseg" id="e-enemy">';
   h += '<button data-e="" class="' + (t.enemy === '' ? 'on' : '') + '" onclick="segEnemy(this)">カテゴリ<br>どおり</button>';
   [1, 2, 3, 4].forEach(function (e) { h += '<button data-e="' + e + '" style="color:var(--e' + e + ')" class="' + (t.enemy === e ? 'on' : '') + '" onclick="segEnemy(this)">' + '①②③④'.charAt(e - 1) + '<br>' + ENEMIES[e].name.replace('の', '<br>').slice(0, 9) + '</button>'; });
@@ -589,7 +589,7 @@ function openEdit(id) {
   if (t.payer !== 'ちぇちゃん') sm.push('<button class="btn sm" onclick="markUnknown(\'' + esc(t.id) + '\', ' + (t.status === '覚えなし' ? 'false)">↩️ 振り分けに戻す' : 'true)">❓ 身に覚えがない') + '</button>');
   if (t.source !== '現金') sm.push('<button class="btn sm" style="color:var(--wata)" onclick="delTx()">🗑 消す</button>');
   if (sm.length) h += '<div class="smbtns">' + sm.join('') + '</div>';
-  h += '</details>';
+  h += '</div>';
   h += '<div class="btns"><button class="btn" onclick="closeSheet()">やめる</button><button class="btn primary" id="e-save" onclick="saveEdit()">保存</button></div>';
   openSheet(h);
 }
@@ -1155,16 +1155,14 @@ function cheGroups(txs) {
 function openChe(id) {
   var t = id ? cheGroups(S.m.txs).filter(function (x) { return x.gid === gidOf(id); })[0] : null;
   if (t) t = { id: t.id, period: t.period, date: t.date, name: t.name, amount: t.total, payType: t.payType, category: t.category, memo: t.memo, whose: t.whose, quick: t.quick };
-  E = { che: true, id: id || '', payType: t ? t.payType || '現金' : 'd払い', whose: t ? t.whose : 'half', quick: !!(t && t.quick), quickDone: t && t.quick === '済' };
+  E = { che: true, id: id || '', payType: t ? t.payType || '' : '', whose: t ? t.whose : 'half', quick: !!(t && t.quick), quickDone: t && t.quick === '済' };
   var per = t ? t.period : S.period;
   var h = '<div class="grab"></div><b style="font-size:17px">' + (t ? 'ちぇちゃんが払った分を直す' : 'ちぇちゃんが払った分') + '</b>';
   if (!t) h += '<div class="cam" style="margin-top:12px"><label>📷 レシートを撮る<input type="file" accept="image/*" capture="environment" onchange="readPhoto(this)"></label><label>🖼️ 写真・スクショを選ぶ<input type="file" accept="image/*,.heic,.heif" onchange="readPhoto(this)"></label></div><div id="c-ocr" class="muted" style="margin-top:6px;font-size:12px">撮るとAIが日付・お店・合計を読んで入れてくれるよ（入ったら必ず確認してね）</div>';
   h += '<label class="f">日付</label><input class="in" id="c-date" type="date" value="' + (t ? t.date.replace(/\//g, '-') : '') + '" onchange="perFromDate()">';
   h += '<label class="f">お店・買った物</label><input class="in" id="c-name" value="' + esc(t ? t.name : '') + '" placeholder="例：ライフ（食材）">';
   h += '<label class="f">金額（合計）</label><input class="in num" id="c-amt" type="number" inputmode="numeric" value="' + (t ? t.amount : '') + '" placeholder="0" oninput="halfNote()">';
-  h += '<label class="f">払い方</label><div class="seg" id="c-pay">' + ['d払い', '現金', 'カード', 'ちぇちぇ立替', 'その他'].map(function (p) {
-    return '<button class="' + (E.payType === p ? 'on' : '') + '" style="color:var(--che);background:var(--che-bg)" onclick="E.payType=\'' + p + '\';Array.prototype.forEach.call(this.parentNode.children,function(x){x.classList.remove(\'on\')});this.classList.add(\'on\')">' + p + '</button>';
-  }).join('') + '</div>';
+  // 2026-12-12 本人：払い方（d払い・現金…）は計算に使っていないので欄をなくした。前に入れた値はそのまま残す
   // 2026-11-27（本人：立て替えた分をすぐ欲しい・半分欲しいを請求したい）
   var segBtn = function (key, val, label) { return '<button class="' + (E[key] === val ? 'on' : '') + '" style="color:var(--che);background:var(--che-bg)" onclick="E.' + key + '=' + JSON.stringify(val).replace(/"/g, '&quot;') + ';Array.prototype.forEach.call(this.parentNode.children,function(x){x.classList.remove(\'on\')});this.classList.add(\'on\');halfNote()">' + label + '</button>'; };
   h += '<label class="f">だれの物？</label><div class="seg">' + segBtn('whose', 'half', '🏠 お家（半分ずつ）') + segBtn('whose', 'wata', '💗 わたちゃんの物') + '</div>';
