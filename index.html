@@ -268,7 +268,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=bdf0f6ee'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=1c4c2819'); });
 </script>
 </head>
 <body>
@@ -540,7 +540,8 @@ function listBody(txs, total) {
   dates.forEach(function (d) {
     var m = String(d).match(/^(\d{4})\/(\d{2})\/(\d{2})$/), lab = m ? (+m[2]) + '/' + (+m[3]) + '（' + WD.charAt(new Date(+m[1], +m[2] - 1, +m[3]).getDay()) + '）' : d;
     var dayTotal = byDate[d].reduce(function (a, t) { return a + t.amount; }, 0);
-    h += '<div class="dayhd"><span>' + lab + '</span><span class="num">' + yen(dayTotal) + '</span></div><div class="list">';
+    // 2026-12-12 本人：その日が1件だけなら日付の横の合計は出さない（明細の金額と同じなので）
+    h += '<div class="dayhd"><span>' + lab + '</span><span class="num">' + (byDate[d].length > 1 ? yen(dayTotal) : '') + '</span></div><div class="list">';
     byDate[d].forEach(function (t) {
       var w = whoOf(t.who), need = t.status !== '確定' || !t.who, che = t.payer === 'ちぇちゃん';
       var marks = (che ? '💙' : '') + (t.source === '現金' ? '💴' : '') + (t.memo ? '📝' : '') + (t.noBudget ? '🚫' : '');
@@ -1370,7 +1371,7 @@ function viewCheSum() {
     dates.sort(function (x, y) { return x < y ? 1 : x > y ? -1 : 0; });
     dates.forEach(function (d, i) {
       var dm = String(d).match(/^(\d{4})\/(\d{2})\/(\d{2})$/), lab = dm ? (+dm[2]) + '/' + (+dm[3]) + '（' + WD.charAt(new Date(+dm[1], +dm[2] - 1, +dm[3]).getDay()) + '）' : esc(d);
-      r += '<div class="dayhd"' + (i ? '' : ' style="margin-top:4px"') + '><span>' + lab + '</span><span class="num">' + yen(byDate[d].reduce(function (a, t) { return a + t.amount; }, 0)) + '</span></div><div class="list" style="margin:0">';
+      r += '<div class="dayhd"' + (i ? '' : ' style="margin-top:4px"') + '><span>' + lab + '</span><span class="num">' + (byDate[d].length > 1 ? yen(byDate[d].reduce(function (a, t) { return a + t.amount; }, 0)) : '') + '</span></div><div class="list" style="margin:0">';
       byDate[d].forEach(function (t) {
         var mineP = t.payer === 'ちぇちゃん', nn = niceName(t);
         var tap = mineP ? 'openChe(\'' + esc(t.id) + '\')' : (t.who === 'ちぇちゃん' ? 'openCheCat(\'' + esc(t.id) + '\')' : '');
