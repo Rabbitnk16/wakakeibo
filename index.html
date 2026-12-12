@@ -260,7 +260,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=e5780a9c'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=d0f778fd'); });
 </script>
 </head>
 <body>
@@ -357,10 +357,36 @@ function title(t) { return t.shown || t.name; }
 // 2026-12-12 本人：店名のない速報（Mastercard加盟店など）はCSVが来るまでだれの分かわからない → 「あと◯件」に数えず、振り分けの下に別の一覧
 function waitsCsv(t) {
   var n = String(t.name || '').replace(/[！-～]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/\s/g, '');
-  return t.source === 'dカード速報' && /^(visa|mastercard|master|jcb)?加盟店$/i.test(n) && (t.status !== '確定' || !t.who);
+  return t.source === 'dカード速報' && /^(visa|mastercard|master|jcb)?加盟店$/i.test(n) && (t.status !== '確定' || !t.who) && t.status !== '覚えなし';
 }
-function undecided() { return S.m ? S.m.txs.filter(function (t) { return (t.status !== '確定' || !t.who) && !waitsCsv(t); }) : []; }
+function isUnknown(t) { return t.status === '覚えなし'; }
+function undecided() { return S.m ? S.m.txs.filter(function (t) { return (t.status !== '確定' || !t.who) && !waitsCsv(t) && !isUnknown(t); }) : []; }
 function waitingCsv() { return S.m ? S.m.txs.filter(waitsCsv) : []; }
+// 2026-12-12 本人：身に覚えがない明細の一覧（振り分けの下）。カードの履歴で確かめて、わかったらタップして振り分ける
+function unknownBox() {
+  var w = S.m ? S.m.txs.filter(isUnknown) : [];
+  if (!w.length) return '';
+  w = w.slice().sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
+  var tot = w.reduce(function (a, t) { return a + t.amount; }, 0), WD = '日月火水木金土';
+  var h = '<div class="dayhd" style="margin-top:22px;color:var(--wata)"><span>❓ 身に覚えがない（' + w.length + '件）</span><span class="num">' + yen(tot) + '</span></div>';
+  h += '<p class="muted" style="font-size:12px;margin:0 6px 6px">dカードのサイト・アプリの利用履歴で確かめてね。わかったらタップして「だれの」を選ぶと振り分け済みになるよ。本当に知らない利用ならカード会社に連絡を</p><div class="list">';
+  w.forEach(function (t) {
+    var m = String(t.date).match(/^(\d{4})\/(\d{2})\/(\d{2})$/), lab = m ? (+m[2]) + '/' + (+m[3]) + '（' + WD.charAt(new Date(+m[1], +m[2] - 1, +m[3]).getDay()) + '）' : esc(t.date);
+    var nn = niceName(t);
+    h += '<div class="item" onclick="openEdit(\'' + esc(t.id) + '\')"><span class="dot none"></span><div class="mid"><div class="t">' + esc(nn.name) + '</div>';
+    h += '<div class="s">' + lab + (nn.dpay ? '・d払い' : '') + (t.memo ? '・' + esc(t.memo) : '') + '</div></div><div class="a num">' + yen(t.amount) + '</div></div>';
+  });
+  return h + '</div>';
+}
+function markUnknown(id, on) {
+  var t = S.m.txs.filter(function (x) { return x.id === id; })[0]; if (!t) return;
+  var before = { who: t.who, status: t.status };
+  t.who = ''; t.status = on ? '覚えなし' : '要確認'; S.pending[id] = 1;
+  if ($('sheet').classList.contains('on')) closeSheet();
+  render(); toast(on ? '❓ 身に覚えがない一覧に入れたよ' : '振り分けに戻したよ');
+  call('updateTx', id, { unknown: !!on }, { light: true }).then(function () { delete S.pending[id]; refreshSoon(); })
+    .catch(function (e) { delete S.pending[id]; t.who = before.who; t.status = before.status; render(); fail(e); });
+}
 function waitBox() {
   var w = waitingCsv();
   if (!w.length) return '';
@@ -411,7 +437,7 @@ function render() {
 function viewSort() {
   var all = S.m.txs.length, list = undecided();
   if (!all) return '<div class="card done"><div class="big">📭</div><p><b>この月の明細はまだないよ</b></p><button class="btn primary" onclick="go(\'imp\')">取り込みへ</button></div>';
-  if (!list.length) return '<div class="card done"><div class="big">🎉</div><p><b>全部振り分けできたよ！</b></p><button class="btn primary" onclick="go(\'sum\')">まとめを見る</button></div>' + waitBox();
+  if (!list.length) return '<div class="card done"><div class="big">🎉</div><p><b>全部振り分けできたよ！</b></p><button class="btn primary" onclick="go(\'sum\')">まとめを見る</button></div>' + unknownBox() + waitBox();
   var rest = list.filter(function (t) { return !S.skipped[t.id]; });
   if (!rest.length) { S.skipped = {}; rest = list; }
   var t = rest[0], sug = t.who;
@@ -429,8 +455,8 @@ function viewSort() {
   h += '<div class="whobtns">' + WHO.map(function (w) {
     return '<button class="whobtn w-' + w.cls + (sug === w.key ? ' sug' : '') + '" onclick="pick(\'' + esc(t.id) + '\',\'' + w.key + '\')">' + w.short + (sug === w.key ? '<small>たぶんこれ</small>' : '<small>&nbsp;</small>') + '</button>';
   }).join('') + '</div>';
-  h += '<div class="subacts"><button class="link" onclick="openEdit(\'' + esc(t.id) + '\')">✏️ 名前・メモ</button><button class="link" onclick="skip(\'' + esc(t.id) + '\')">あとで</button></div></div>';
-  return h + waitBox();
+  h += '<div class="subacts"><button class="link" onclick="openEdit(\'' + esc(t.id) + '\')">✏️ 名前・メモ</button><button class="link" onclick="skip(\'' + esc(t.id) + '\')">あとで</button><button class="link" onclick="markUnknown(\'' + esc(t.id) + '\', true)">❓ 覚えがない</button></div></div>';
+  return h + unknownBox() + waitBox();
 }
 // 2026-11-18（本人：振り分けがうまくつながらない）：続けてタップすると、前のタップの返事で後のタップが「まだ」に戻っていた。
 // → 保存は軽い返事だけにして、全部の保存が終わってから1回だけ最新を読み直す。読み直しの間にタップしたものは画面の状態を優先
@@ -538,6 +564,7 @@ function openEdit(id) {
   h += '<label class="toggle"><input type="checkbox" id="e-nobud"' + (t.noBudget ? ' checked' : '') + '> 予算に入れない（ふたりの旅行じゃない、など）</label>';
   h += '<label class="f">カテゴリ</label><select class="in" id="e-cat">' + catOptions(t.category) + '</select>';
   if (t.source === '現金') h += '<button class="btn" style="width:100%;margin-top:12px" onclick="openCash(\'' + esc(t.id) + '\')">💴 日付・金額を直す／消す</button>';
+  if (t.payer !== 'ちぇちゃん') h += '<button class="btn" style="width:100%;margin-top:12px" onclick="markUnknown(\'' + esc(t.id) + '\', ' + (t.status === '覚えなし' ? 'false)">↩️ 振り分けに戻す（身に覚えあった）' : 'true)">❓ 身に覚えがない') + '</button>';
   if (t.source !== '現金') h += '<button class="btn" style="width:100%;margin-top:12px;color:var(--wata)" onclick="delTx()">🗑 この明細を消す</button>';
   h += '<div class="orig-box">元の明細：' + esc(t.name) + '<br>' + esc(t.date) + ' ・ ' + esc(t.source) + (t.payType ? ' ・ ' + esc(t.payType) : '') + (t.reason ? ' ・ ' + esc(t.reason) : '') + '</div>';
   h += '<div class="btns"><button class="btn" onclick="closeSheet()">やめる</button><button class="btn primary" id="e-save" onclick="saveEdit()">保存</button></div>';
@@ -607,6 +634,7 @@ function viewSum() {
   var notes = [];
   if (s.undecided) notes.push('<a onclick="go(\'sort\')">🗂️ 振り分け <b>' + s.undecided + '件</b> →</a>');
   if (s.waiting) notes.push('<a onclick="go(\'sort\')">🏷️ CSV待ち <b>' + s.waiting + '件</b> →</a>');
+  if (s.unknown) notes.push('<a onclick="go(\'sort\')">❓ 覚えなし <b>' + s.unknown + '件</b> →</a>');
   if (s.todoItems.length) notes.push('<a onclick="openFold(\'fold-fixed\')">✍️ 未入力 <b>' + s.todoItems.length + '件</b> →</a>');
   if (notes.length) H.pay += '<div class="alert">' + notes.join('　') + '</div>';
 
@@ -1011,7 +1039,7 @@ function shareSummary() {
   if (top.length) lines.push('', 'お家でよく使ったもの', top.join('\n'));
   // ちぇちゃんに送るので、まだの項目はお家・ちぇちゃんの分だけ（わたちゃん個人の項目は出さない）
   var todo = m.items.filter(function (i) { return (i.kubun === '折半' || i.kubun === 'ちぇちゃん') && i.monthly && (i.amount === '' || i.amount === null); }).map(function (i) { return i.name; });
-  if (s.undecided || s.waiting || todo.length) lines.push('', '※まだ途中の金額だよ（' + [s.undecided || s.waiting ? '振り分け中' : '', todo.length ? todo.join('・') + 'がまだ' : ''].filter(Boolean).join('、') + '）');
+  if (s.undecided || s.waiting || s.unknown || todo.length) lines.push('', '※まだ途中の金額だよ（' + [s.undecided || s.waiting || s.unknown ? '振り分け中' : '', todo.length ? todo.join('・') + 'がまだ' : ''].filter(Boolean).join('、') + '）');
   lines.push('', 'くわしくはアプリで見てね📱');
   var text = lines.join('\n');
   if (navigator.share) navigator.share({ text: text }).catch(function () {});
