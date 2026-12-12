@@ -270,7 +270,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=32b8c1ec'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=6de23609'); });
 </script>
 </head>
 <body>
@@ -670,17 +670,19 @@ function viewSum() {
 
   // ▸ 計算のなかみ（ひとつの表に）
   var row = function (op, label, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="op">' + op + '</td><td>' + label + '</td><td>' + yen(v) + '</td></tr>'; };
+  // 2026-12-12 本人：固定費は合計でなく項目の名前で1行ずつ（ちぇちゃんの画面と同じ）
+  var fixRows = function (k) { return m.items.filter(function (i) { return i.kubun === k; }).map(function (i) { return '<tr><td class="op">＋</td><td>' + esc(i.name) + '</td><td>' + (i.amount === '' || i.amount === null ? '<span style="color:var(--warn)">まだ</span>' : yen(i.amount)) + '</td></tr>'; }).join(''); };
   var c = '<table class="calc num">';
   c += '<tr><td colspan="3" class="sec" style="color:var(--oie)">🏠 ふたりで半分ずつ</td></tr>';
   // 2026-12-12 本人：「お家（固定費・買い物）の半分」「個人買い物」「内 ちぇちゃんが立て替えた半分」（前は お家の半分／自分だけの買い物）
   c += row('', '<a onclick="openHome()">お家の買い物 ›</a>', s.detail['お家']) + row('＋', 'お家の固定費（家賃など）', s.fixHalf) + row('÷2', '<b>ひとり分</b>', s.perPerson, 'tot');
   c += '<tr><td colspan="3" class="sec" style="color:var(--che)">💙 ちぇちゃん</td></tr>';
   // 立て替えた分は「ちぇちゃんの半分」は使った分から外して、「わたちゃんの半分」だけを引く形で見せる（結果は同じ）
-  c += halfTr(s, false) + row('＋', '個人買い物', s.detail['ちぇちゃん'] - (s.chePaidChe || 0)) + row('＋', '固定費', s.fixChe); // 2026-12-12 本人：大項目に名前があるので小項目の「ちぇちゃん／わたちゃん」はいらない
+  c += halfTr(s, false) + row('＋', '個人買い物', s.detail['ちぇちゃん'] - (s.chePaidChe || 0)) + fixRows('ちぇちゃん'); // 2026-12-12 本人：大項目に名前があるので小項目の「ちぇちゃん／わたちゃん」はいらない
   if (s.chePaidWata) c += row('−', '立て替えてくれた分<br><span class="muted">わたちゃんの半分</span>', s.chePaidWata);
   c += row('＝', '<b>もらう金額</b>', s.che, 'tot');
   c += '<tr><td colspan="3" class="sec" style="color:var(--wata)">💗 わたちゃん</td></tr>';
-  c += halfTr(s, true) + row('＋', '個人買い物' + (s.chePaidWata ? '<br><span class="muted">内 ちぇちゃんが立て替えた半分 ' + yen(s.chePaidWata) + '</span>' : ''), s.detail['わたちゃん']) + row('＋', '固定費', s.fixWata) + row('＝', '<b>自分で持つ金額</b>', s.wata, 'tot');
+  c += halfTr(s, true) + row('＋', '個人買い物' + (s.chePaidWata ? '<br><span class="muted">内 ちぇちゃんが立て替えた半分 ' + yen(s.chePaidWata) + '</span>' : ''), s.detail['わたちゃん']) + fixRows('わたちゃん') + row('＝', '<b>自分で持つ金額</b>', s.wata, 'tot');
   c += '</table>';
   H.pay += fold('fold-calc', '🧾 計算', '', c);
 
