@@ -271,7 +271,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=7cf2ac1d'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=1a2c2357'); });
 </script>
 </head>
 <body>
@@ -707,7 +707,10 @@ function viewSum() {
     if (k !== 'カード合計') f += '<div class="fx" onclick="openItem(-1,\'' + k + '\')"><div class="n muted">＋ 項目を追加</div></div>';
   });
   var incTodo = m.items.filter(function (i) { return i.kubun === '収支' && i.monthly && (i.amount === '' || i.amount === null); }).length;
-  var incFold = fold('fold-income', '💰 収入・貯金', incTodo ? '<span class="tag">' + incTodo + '件まだ</span>' : '', f, S.openFold === 'fold-income');
+  // 2026-12-13 本人：「🐷 収入を入れると…」はここにまとめる（収入がまだなら見出しの右に出す）
+  var noInc = !(m.savings && m.savings.income);
+  if (noInc) f = '<div class="muted" style="font-size:12px;margin-bottom:6px">🐷 収入を入れると、今月の貯金が出るよ</div>' + f;
+  var incFold = fold('fold-income', '💰 収入・貯金', incTodo ? '<span class="tag">' + incTodo + '件まだ</span>' : (noInc ? '<span class="tag">収入まだ</span>' : ''), f, S.openFold === 'fold-income');
 
   // ▸ 貯金（2026-11-18）：先取りした額と、ほんとうに増えた額
   var saveFold = m.savings && m.savings.income ? fold('fold-save', '🐷 貯金のくわしく', syen(m.savings.real), saveBody(m), S.openFold === 'fold-save') : '';
@@ -730,11 +733,11 @@ function viewSum() {
 function goalCard(m) {
   var p = m.personal;
   if (!p) return '';
-  if (!p.goal) return '<div class="card" style="font-size:13px"><a onclick="openGoal()">💗 <b>自分の明細の月の目標</b>を決めると、あといくら使えるかが出るよ →</a></div>';
+  if (!p.goal) return '<div class="card" style="font-size:13px"><a onclick="openGoal()">💗 <b>明細の月の目標</b>を決めると、あといくら使えるかが出るよ →</a></div>';
   var over = p.left < 0, r = Math.min(1, p.ratio), pr = p.passed / p.days;
   var col = over ? 'var(--wata)' : (p.ratio > pr + 0.1 && !p.finished ? 'var(--warn)' : 'var(--oie)');
   var h = '<div class="card" onclick="openMine()" style="cursor:pointer">';
-  h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>💗 自分の明細 <span class="muted" style="font-size:12px;font-weight:500">内訳 ›</span></b>' +
+  h += '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>💗 明細 <span class="muted" style="font-size:12px;font-weight:500">内訳 ›</span></b>' +
     '<span class="num"><b style="font-size:18px;color:' + col + '">' + yen(p.used) + '</b><span class="muted"> ／ ' + yen(p.goal) + '</span></span></div>';
   // 使った割合と、日にちの進み（▲）
   h += '<div style="position:relative;height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:8px 0 4px"><div style="width:' + Math.round(r * 100) + '%;height:100%;background:' + col + '"></div></div>';
@@ -933,7 +936,7 @@ function syen(x) { return (x < 0 ? '−' : '') + yen(Math.abs(x)); }
 function pct(r) { return r === null || r === undefined ? '−' : Math.round(r * 100) + '%'; }
 function saveCard(m) {
   var v = m.savings;
-  if (!v || !v.income) return '<div class="card" style="font-size:13px"><a onclick="openFold(\'fold-income\')">🐷 収入を入れると貯金が出るよ →</a></div>';
+  if (!v || !v.income) return ''; // 2026-12-13 本人：下の「💰 収入・貯金」にまとめた
   var neg = v.real < 0;
   return '<div class="card" onclick="openFold(\'fold-save\')" style="cursor:pointer">' +
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>🐷 今月の貯金</b>' +
