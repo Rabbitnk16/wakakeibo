@@ -288,7 +288,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=94b924a5'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=8e2f7d27'); });
 </script>
 </head>
 <body>
@@ -1867,6 +1867,7 @@ function phRetry() { PH.queue = PH.queue.concat(PH.failed || []); PH.failed = []
 /** はじめからチェックを外しておく理由（なければ空） */
 function phWhy(h) {
   if (!h || h.kind === 'merge') return '';
+  if (h.kind === 'nisa') return '🌱 NISAの積立は「毎月の項目」で数えてるよ。入れると二重になりそう';
   if (h.kind === 'covered') return '📥 この日のカードの明細はCSVで取り込み済み。入れると二重になりそう（カード以外で払ったなら、タップして「払い方」を直してね）';
   return '✅ もう入ってるよ：' + md(h.date) + ' ' + niceName({ name: h.name }).name + ' ' + yen(h.amount) + (h.che ? '（ちぇちゃんが払った分）' : '');
 }
