@@ -324,22 +324,118 @@ var ENEMIES = {
   4: { name: '不定期の変動費', sub: '旅行・家電・冠婚葬祭 など', unit: '年' }
 };
 var CAT_COLORS = ['#d9774b', '#4f9d69', '#3d7fc4', '#d45d8c', '#b7791f', '#7a6bc4', '#3aa3a3', '#c45a5a', '#8a9a3c', '#9a7a62', '#5f7f9a', '#b08acb', '#7d8b8f', '#c9a14a'];
-var S = { bw: 'お家', tab: 'sort', periods: [], period: '', categories: [], m: null, filter: '全部', q: '', skipped: {}, imp: null, log: null, busy: false };
+var S = { bw: 'お家', tab: 'sort', periods: [], period: '', categories: [], m: null, filter: '全部', q: '', skipped: {}, imp: null, log: null, busy: false, months: {}, monthAt: {}, want: '' };
 
 /* ---------- サーバー呼び出し ---------- */
 function call(fn) {
-  var args = Array.prototype.slice.call(arguments, 1);
+  var t0 = ++CLK;
+  return rawCall(fn, Array.prototype.slice.call(arguments, 1)).then(function (d) { return absorb(d, t0); });
+}
+function rawCall(fn, args) {
   // スマホのアプリ（PWA）版：合言葉をつけてApps Scriptに送る
   if (window.WK_API) {
     return fetch(window.WK_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: window.WK_KEY, fn: fn, args: args }) })
       .then(function (r) { if (!r.ok) throw new Error('通信エラー（' + r.status + '）'); return r.json(); })
-      .then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; }, function (e) { throw /Failed to fetch|NetworkError|Load failed/i.test(String(e)) ? new Error('つながらなかった。電波を確認してね') : e; });
+      .then(function (j) { if (!j.ok) { var er = new Error(j.error); er.server = true; throw er; } return j.data; }, function (e) { throw /Failed to fetch|NetworkError|Load failed/i.test(String(e)) ? new Error('つながらなかった。電波を確認してね') : e; });
   }
   return new Promise(function (ok, ng) {
     var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { ng(e); });
     r[fn].apply(r, args);
   });
 }
+/* ---------- 振り分け・直した内容を守る（2026-12-27 本人：振り分けたものがまた出てくる・画面の切り替わりが遅い） ----------
+ * また出てくる理由：
+ *  1. 続けてタップすると保存が同時に走り、裏側は1件ずつしか書けないので、順番待ちが20秒を超えた分は失敗して「まだ」に戻る
+ *  2. アプリを閉じたり電波が切れたりすると、保存の途中の分が失敗して戻る
+ *  3. 保存より前に読み始めた「古い返事」があとから届いて、画面を上書きする
+ *  4. 端末に覚えておく「前回の画面」が、振り分ける前のままになっている
+ * → 直した内容は届くまで端末に取っておき（OUT）、少しずつ順番に送る。届く前・届いた直後に来た古い返事には、直した内容を重ねる（EDITS）
+ */
+var CLK = 0;            // 読む・書くの順番をくらべるための番号
+var EDITS = {};         // 明細ID → { 項目: { v: 値, n: 何番目の変更か, done: 届いたときの番号（まだなら0） } }
+var GONE = [];          // 消した明細 [{ has: 消した行か, done }]
+var OUT = [];           // まだ届いていない変更（端末にも保存）
+var OUT_KEY = 'wk_out_' + String(window.WK_KEY || 'gas').slice(0, 8), OUT_MAX = 3, OUT_WAIT = [2, 4, 8, 15, 30], outN = 0;
+
+/** 返事の中の明細に、まだ届いていない（か、この返事より後に届いた）変更を重ねる */
+function overlay(m, t0) {
+  GONE.forEach(function (g) { if (!g.done || g.done > t0) m.txs = m.txs.filter(function (t) { return !g.has(t); }); });
+  m.txs.forEach(function (t) {
+    var ed = EDITS[t.id]; if (!ed) return;
+    Object.keys(ed).forEach(function (k) { if (!ed[k].done || ed[k].done > t0) t[k] = ed[k].v; });
+  });
+}
+/** サーバーの返事はぜんぶここを通す：月のデータなら変更を重ねて、月ごとに覚えておく */
+function absorb(d, t0) {
+  var m = d && d.txs && d.info ? d : d && d.month && d.month.txs ? d.month : null;
+  if (m) { overlay(m, t0); var p = m.info.period; if (!(S.monthAt[p] > t0)) { S.months[p] = m; S.monthAt[p] = t0; } }
+  return d;
+}
+function eachCopy(id, f) {
+  var ms = Object.keys(S.months).map(function (p) { return S.months[p]; }); if (S.m && ms.indexOf(S.m) < 0) ms.push(S.m);
+  ms.forEach(function (m) { m.txs.forEach(function (t) { if (t.id === id) f(t); }); });
+}
+/** 明細を直す：画面は先に変えて、保存は裏で。show=画面の項目、patch・opts=サーバーに送る内容 */
+function editTx(id, show, patch, opts) {
+  var t = S.m.txs.filter(function (x) { return x.id === id; })[0], before = {};
+  Object.keys(show).forEach(function (k) { before[k] = t[k]; });
+  OUT.push({ n: ++outN, id: id, show: show, before: before, patch: patch, opts: opts, at: Date.now(), tries: 0 });
+  markEdit(OUT[OUT.length - 1]); eachCopy(id, function (x) { Object.assign(x, show); });
+  keepOut(); keepBoot(); pump();
+}
+function markEdit(x) { var ed = EDITS[x.id] = EDITS[x.id] || {}; Object.keys(x.show).forEach(function (k) { ed[k] = { v: x.show[k], n: x.n, done: 0 }; }); }
+function keepOut() {
+  try {
+    if (!OUT.length) return localStorage.removeItem(OUT_KEY);
+    localStorage.setItem(OUT_KEY, JSON.stringify(OUT.map(function (x) { return { id: x.id, show: x.show, before: x.before, patch: x.patch, opts: x.opts, at: x.at }; })));
+  } catch (e) {}
+}
+/** 前に閉じたとき、まだ届いていなかった分（1週間まで） */
+function loadOut() {
+  try {
+    (JSON.parse(localStorage.getItem(OUT_KEY) || '[]') || []).forEach(function (x) {
+      if (Date.now() - x.at > 7 * 86400000) return;
+      x.n = ++outN; x.tries = 0; OUT.push(x); markEdit(x);
+    });
+  } catch (e) {}
+}
+/** 送るのは同時に3件まで。同じ明細は前の分が届いてから */
+function pump() {
+  var busy = {}, n = OUT.filter(function (x) { return x.fly; }).length;
+  OUT.forEach(function (x) {
+    if (!x.fly && !x.wait && !busy[x.id] && n < OUT_MAX) { n++; sendOut(x); }
+    busy[x.id] = 1;
+  });
+}
+function sendOut(x) {
+  x.fly = true;
+  var late = new Promise(function (ok, ng) { setTimeout(function () { ng(new Error('返事がこなかった')); }, 60000); });
+  Promise.race([call('updateTx', x.id, x.patch, x.opts), late]).then(function () { endOut(x, true); }, function (e) {
+    x.fly = false;
+    // サーバーが「できない」と答えたときだけ元に戻す。電波・順番待ちの時間切れは、間をあけて送り直す
+    if (e && e.server && !/ロック|lock|タイムアウト|time(d)? ?out|unavailable|サーバー ?エラー|server error|しばらく/i.test(String(e.message))) { endOut(x, false); return fail(e); }
+    var sec = OUT_WAIT[x.tries++]; x.wait = true;
+    if (sec) setTimeout(function () { x.wait = false; pump(); }, sec * 1000);
+    else toast('⚠️ まだ保存できてない分が' + OUT.length + '件あるよ。つながったら自動で送るね');
+    pump();
+  });
+}
+/** 変更が届いた（ok）か、だめだった（元に戻す） */
+function settle(x, ok) {
+  var ed = EDITS[x.id] || {};
+  Object.keys(x.show).forEach(function (k) {
+    if (!ed[k] || ed[k].n !== x.n) return; // そのあとにもう一度直している
+    if (ok) ed[k].done = ++CLK; else { delete ed[k]; eachCopy(x.id, function (t) { t[k] = x.before[k]; }); }
+  });
+  keepBoot();
+}
+function endOut(x, ok) { OUT.splice(OUT.indexOf(x), 1); settle(x, ok); keepOut(); pump(); refreshSoon(); }
+/** 送れずに止まっている分を、もう一度送る */
+function resumeOut() { if (!OUT.length) return; OUT.forEach(function (x) { if (x.wait) { x.wait = false; x.tries = 0; } }); pump(); }
+window.addEventListener('online', resumeOut);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) resumeOut(); });
+function saving() { return OUT.some(function (x) { return x.fly || x.tries < OUT_WAIT.length; }) || Object.keys(S.pending).length > 0; }
+
 function fail(e) { S.busy = false; toast('⚠️ ' + (e && e.message ? e.message : e)); render(); }
 
 /* ---------- 便利 ---------- */
@@ -391,12 +487,9 @@ function unknownBox() {
 }
 function markUnknown(id, on) {
   var t = S.m.txs.filter(function (x) { return x.id === id; })[0]; if (!t) return;
-  var before = { who: t.who, status: t.status };
-  t.who = ''; t.status = on ? '覚えなし' : '要確認'; S.pending[id] = 1;
+  editTx(id, { who: '', status: on ? '覚えなし' : '要確認' }, { unknown: !!on }, { light: true });
   if ($('sheet').classList.contains('on')) closeSheet();
   render(); toast(on ? '❓ 身に覚えがない一覧に入れたよ' : '振り分けに戻したよ');
-  call('updateTx', id, { unknown: !!on }, { light: true }).then(function () { delete S.pending[id]; refreshSoon(); })
-    .catch(function (e) { delete S.pending[id]; t.who = before.who; t.status = before.status; render(); fail(e); });
 }
 function waitBox() {
   var w = waitingCsv();
@@ -419,12 +512,12 @@ function $(id) { return document.getElementById(id); }
 /* ---------- 画面全体 ---------- */
 function setMonth(m) {
   document.body.classList.remove('stale');
-  S.m = m; S.period = m.info.period; S.skipped = {};
+  S.m = m; S.period = S.want = m.info.period; S.skipped = {};
   if (S.periods.indexOf(S.period) < 0) { S.periods.push(S.period); S.periods.sort(); }
   render();
 }
 function render() {
-  var m = S.m;
+  var m = S.want === S.period ? S.m : null; // 別の月を読み込み中は「読み込み中」のまま
   if (m) {
     $('mlabel').textContent = m.info.label;
     $('eto').textContent = '🐵🐔🐶🐗🐭🐮🐯🐰🐲🐍🐴🐑'.match(/./gu)[Number(m.info.period.slice(0, 4)) % 12]; // その年の干支
@@ -474,25 +567,30 @@ function viewSort() {
 S.pending = {};
 function pick(id, who) {
   var t = S.m.txs.filter(function (x) { return x.id === id; })[0];
-  var before = { who: t.who, status: t.status };
-  t.who = who; t.status = '確定'; S.pending[id] = who; render();
+  if (!t) return;
+  editTx(id, { who: who, status: '確定' }, { who: who }, { light: true }); render();
   toast(niceName(t).name + ' → ' + whoOf(who).short);
-  call('updateTx', id, { who: who }, { light: true }).then(function () {
-    delete S.pending[id]; refreshSoon();
-  }).catch(function (e) { delete S.pending[id]; t.who = before.who; t.status = before.status; fail(e); });
 }
 var refreshTimer = null;
 function refreshSoon() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(function () {
-    if (Object.keys(S.pending).length) return; // まだ保存中のものがある → その返事のあとでまた呼ばれる
+    if (saving()) return; // まだ保存中のものがある → その返事のあとでまた呼ばれる
     var per = S.period;
     call('getMonth', per).then(function (m) {
-      if (per !== S.period || Object.keys(S.pending).length) return;
+      if (per !== S.period || S.want !== per || S.months[per] !== m) return;
       if ($('sheet').classList.contains('on')) return refreshSoon(); // 何か開いてる間は待って、閉じたあとに入れ替える
-      var sk = S.skipped, tab = S.tab; S.m = m; S.skipped = sk; S.tab = tab; render();
+      swapMonth(m);
     }).catch(function () {});
   }, 1500);
+}
+/** 同じ月の最新に入れ替える（あとで・タブ・検索の入力はそのまま。中身が同じなら描き直さない） */
+function swapMonth(m) {
+  document.body.classList.remove('stale');
+  var same = S.m === m || JSON.stringify(S.m) === JSON.stringify(m);
+  S.m = m; keepBoot();
+  if (same) return;
+  if (S.tab === 'list' && document.activeElement && document.activeElement.classList.contains('search')) renderListOnly(); else render();
 }
 function skip(id) { S.skipped[id] = 1; render(); }
 
@@ -611,28 +709,36 @@ function saveEdit() {
   if (rw !== t.ruleWho) { opts.ruleWho = rw; if (rw && !E.who) return toast('「だれの」を選んでね'); if (rw && !patch.who) patch.who = E.who; }
   if (!Object.keys(patch).length && opts.ruleWho === undefined) return closeSheet();
   // 2026-11-25（本人：保存にちょい時間かかる）→ 画面を先に変えて、すぐ閉じる。重い再計算はあとで裏で
-  var id = E.id, before = JSON.parse(JSON.stringify(t));
-  if (patch.display !== undefined) { t.shown = patch.display; t.ruleName = !!opts.ruleName; }
-  if (patch.memo !== undefined) t.memo = patch.memo;
-  if (patch.category !== undefined) t.category = patch.category;
-  if (patch.who !== undefined) { t.who = patch.who; t.status = patch.who ? '確定' : '要確認'; }
-  if (patch.enemy !== undefined) t.enemy = patch.enemy;
-  if (patch.noBudget !== undefined) t.noBudget = patch.noBudget;
-  if (opts.ruleWho !== undefined) t.ruleWho = opts.ruleWho;
-  opts.light = true; S.pending[id] = 1;
+  var id = E.id, show = {};
+  if (patch.display !== undefined) { show.shown = patch.display; show.ruleName = !!opts.ruleName; }
+  if (patch.memo !== undefined) show.memo = patch.memo;
+  if (patch.category !== undefined) show.category = patch.category;
+  if (patch.who !== undefined) { show.who = patch.who; show.status = patch.who ? '確定' : '要確認'; }
+  if (patch.enemy !== undefined) show.enemy = patch.enemy;
+  if (patch.noBudget !== undefined) show.noBudget = patch.noBudget;
+  if (opts.ruleWho !== undefined) show.ruleWho = opts.ruleWho;
+  opts.light = true; editTx(id, show, patch, opts);
   closeSheet(); render(); toast('保存したよ');
-  call('updateTx', id, patch, opts).then(function () { delete S.pending[id]; refreshSoon(); })
-    .catch(function (e) { delete S.pending[id]; Object.keys(before).forEach(function (k) { t[k] = before[k]; }); render(); fail(e); });
 }
 function delTx() {
   var t = S.m.txs.filter(function (x) { return x.id === E.id; })[0]; if (!t) return closeSheet();
   var che = t.payer === 'ちぇちゃん';
   if (!confirm((t.shown || t.name) + ' ' + yen(t.amount) + ' を消す？' + (che ? '\n（ちぇちゃんが払った分は、わたちゃんの半分の行もいっしょに消えるよ）' : '\n（カードの明細を取り込み直しても、もう入らないよ）'))) return;
-  var id = E.id, gid = String(id).replace(/\|[ちわ]$/, ''), before = S.m.txs.slice();
-  S.m.txs = S.m.txs.filter(function (x) { return che ? String(x.id).indexOf(gid) !== 0 : x.id !== id; });
+  var id = E.id, gid = String(id).replace(/\|[ちわ]$/, ''), undo = hideTx(function (x) { return che ? String(x.id).indexOf(gid) === 0 : x.id === id; });
   S.pending['d' + id] = 1; closeSheet(); render(); toast('消したよ');
-  call('deleteTx', id).then(function () { delete S.pending['d' + id]; refreshSoon(); })
-    .catch(function (e) { delete S.pending['d' + id]; S.m.txs = before; render(); fail(e); });
+  call('deleteTx', id).then(function () { delete S.pending['d' + id]; undo(true); refreshSoon(); })
+    .catch(function (e) { delete S.pending['d' + id]; undo(false); refreshSoon(); fail(e); });
+}
+/** 消した行を画面から外す。返す関数に、消せたら true・だめだったら false（元に戻す） */
+function hideTx(has) {
+  var g = { has: has, done: 0 }, cut = S.m.txs.filter(has), per = S.period; GONE.push(g);
+  Object.keys(S.months).forEach(function (p) { overlay(S.months[p], CLK); }); overlay(S.m, CLK); keepBoot();
+  return function (ok) {
+    if (ok) { g.done = ++CLK; return keepBoot(); }
+    GONE.splice(GONE.indexOf(g), 1);
+    [S.months[per], S.period === per ? S.m : null].forEach(function (m) { if (m && !m.txs.some(has)) m.txs = m.txs.concat(cut); });
+    keepBoot();
+  };
 }
 function openSheet(h) { $('sheet').innerHTML = h; $('sheet').classList.add('on'); $('veil').classList.add('on'); }
 function closeSheet() { $('sheet').classList.remove('on'); $('veil').classList.remove('on'); }
@@ -852,13 +958,13 @@ function openCheCat(id) {
 function saveCheCat(cat) {
   var id = E.catId, t = S.m.txs.filter(function (x) { return x.id === id; })[0];
   var grp = t.payer === 'ちぇちゃん' ? S.m.txs.filter(function (x) { return x.payer === 'ちぇちゃん' && gidOf(x.id) === gidOf(id); }) : [t];
-  var before = grp.map(function (x) { return x.category; });
-  grp.forEach(function (x) { x.category = cat; });
+  var eds = grp.map(function (x) { return { n: ++outN, id: x.id, show: { category: cat }, before: { category: x.category } }; });
+  eds.forEach(function (x) { markEdit(x); eachCopy(x.id, function (t) { t.category = cat; }); }); keepBoot();
   S.pending['c' + id] = 1; openCheMine(); render(); toast(cat + ' にしたよ');
   call('setCheCategory', id, cat).then(function (m) {
-    delete S.pending['c' + id];
-    if (m && m.info && m.info.period === S.period && !Object.keys(S.pending).length && !$('sheet').classList.contains('on')) setMonth(m);
-  }).catch(function (e) { delete S.pending['c' + id]; grp.forEach(function (x, i) { x.category = before[i]; }); render(); fail(e); });
+    delete S.pending['c' + id]; eds.forEach(function (x) { settle(x, true); });
+    if (m && m.info && m.info.period === S.period && S.want === S.period && !Object.keys(S.pending).length && !$('sheet').classList.contains('on')) setMonth(m);
+  }).catch(function (e) { delete S.pending['c' + id]; eds.forEach(function (x) { settle(x, false); }); render(); fail(e); });
 }
 function openGoal() {
   var p = S.m.personal || {};
@@ -1405,7 +1511,7 @@ function saveChe() {
   Array.prototype.forEach.call($('sheet').querySelectorAll('input,select,textarea'), function (x) { if (x.id && x.type !== 'file') keep[x.id] = x.value; });
   var other = e.period !== S.period, wAmt = e.whose === 'wata' ? Number(e.amount) : Number(e.amount) - Math.floor(Number(e.amount) / 2);
   closeSheet(); toast((other ? Number(e.period.slice(5)) + '月分に' : '') + '保存したよ・わたちゃんの分 ' + yen(wAmt) + (e.quick ? '（すぐ返してって伝えたよ⚡）' : ''));
-  call('saveChePaid', e).then(function (m) { if (m.info.period === S.period) setMonth(m); })
+  call('saveChePaid', e).then(function (m) { if (m.info.period === S.period && S.want === S.period) setMonth(m); })
     .catch(function (er) {
       E = eid; openSheet(html); Object.keys(keep).forEach(function (k) { if ($(k)) $(k).value = keep[k]; });
       if ($('c-save')) $('c-save').disabled = false; fail(er);
@@ -1413,10 +1519,9 @@ function saveChe() {
 }
 function delChe() {
   if (!confirm('この明細を消す？')) return;
-  var gid = String(E.id).replace(/\|[ちわ]$/, ''), before = S.m.txs.slice();
-  S.m.txs = S.m.txs.filter(function (t) { return String(t.id).indexOf(gid) !== 0; });
+  var gid = String(E.id).replace(/\|[ちわ]$/, ''), undo = hideTx(function (t) { return String(t.id).indexOf(gid) === 0; });
   closeSheet(); render(); toast('消したよ');
-  call('deleteChePaid', E.id).then(function (m) { if (m.info.period === S.period) setMonth(m); }).catch(function (er) { S.m.txs = before; render(); fail(er); });
+  call('deleteChePaid', E.id).then(function (m) { undo(true); if (m.info.period === S.period && S.want === S.period) setMonth(m); }).catch(function (er) { undo(false); render(); fail(er); });
 }
 
 /* ---------- ちぇちゃん用の画面 ---------- */
@@ -1701,7 +1806,7 @@ function viewImp() {
   h += '<label class="drop" style="margin-top:4px"><b>📥 dカードのCSVを選ぶ</b><input type="file" accept=".csv,text/csv" onchange="pickFile(this)"></label>';
   // 2026-12-13 本人：LINEはつながず、アプリで見られればOK → ボタンは出さない（openLine と裏側の通知は残してある。使うときはこの行を戻す）
   h += '<h2>最近の取り込み</h2>';
-  if (!S.log) { call('getImportLog').then(function (l) { S.log = l; if (S.tab === 'imp') render(); }).catch(fail); return h + '<div class="list"><div class="empty">…</div></div>'; }
+  if (!S.log) { if (!S.logBusy) { S.logBusy = true; call('getImportLog').then(function (l) { S.logBusy = false; S.log = l; if (S.tab === 'imp') render(); }).catch(function (e) { S.logBusy = false; S.log = []; fail(e); S.log = null; }); } return h + '<div class="list"><div class="empty">…</div></div>'; }
   h += '<div class="list">' + (S.log.length ? S.log.map(function (l) {
     return '<div class="item" style="cursor:default"><div class="mid"><div class="t">' + esc(l.file) + '</div><div class="s">' + esc(l.at) + ' ・ ' + esc(label(l.period) || l.period) + '</div></div><div class="a num" style="font-size:13px">+' + l.added + '件' + (l.dup ? '<div class="muted">重複' + l.dup + '</div>' : '') + '</div></div>';
   }).join('') : '<div class="empty">まだないよ</div>') + '</div>';
@@ -1758,18 +1863,59 @@ function info(p) { var n = shift(p, 1); return { pay: n.slice(0, 4) + '/' + n.sl
 /* ---------- タブ・月の切り替え ---------- */
 function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); }
 $('tabs').onclick = function (e) { var b = e.target.closest('button'); if (b) go(b.dataset.tab); };
+/** 月の切り替え（2026-12-27）：前に読んだ月はすぐ出して、最新は裏で読んで入れ替える。続けて押したら、押した分だけ進む */
 function changeMonth(d) {
-  S.userMoved = true;
-  var p = shift(S.period, d);
-  $('view').innerHTML = '<div class="loading"><span class="spin"></span></div>';
-  call('getMonth', p).then(setMonth).catch(fail);
+  var p = shift(S.want || S.period, d), have = S.months[p];
+  if (d < 0 && S.periods.length && p < S.periods[0]) return;
+  S.userMoved = true; S.want = p;
+  if (have) { setMonth(have); document.body.classList.add('stale'); }
+  else {
+    document.body.classList.remove('stale');
+    $('mlabel').textContent = label(p); $('mperiod').innerHTML = '&nbsp;'; $('prev').disabled = p <= S.periods[0];
+    $('view').innerHTML = '<div class="loading"><span class="spin"></span></div>';
+  }
+  clearTimeout(monthTimer);
+  monthTimer = setTimeout(function () {
+    loadMonth(p).then(function (m) {
+      if (S.want !== p) return;
+      if (S.period !== p) return setMonth(m);
+      if ($('sheet').classList.contains('on')) return refreshSoon();
+      swapMonth(S.months[p] || m);
+    }).then(function () { if (S.want === p) prefetch(); }).catch(function (e) {
+      if (S.want !== p) return;
+      document.body.classList.remove('stale');
+      if (S.period === p) return toast('⚠️ 最新を読めなかった（前に見た内容を表示中）');
+      S.want = S.period; fail(e);
+    });
+  }, 150);
+}
+var monthTimer = null, LOADING = {};
+/** 同じ月を同時に2回読まない */
+function loadMonth(p) {
+  if (LOADING[p]) return LOADING[p];
+  var end = function () { delete LOADING[p]; };
+  LOADING[p] = call('getMonth', p); LOADING[p].then(end, end);
+  return LOADING[p];
+}
+/** となりの月（明細がある月だけ）を先に読んでおく */
+function prefetch() {
+  var todo = [shift(S.period, -1), shift(S.period, 1)].filter(function (p) { return !S.months[p] && S.periods.indexOf(p) >= 0; });
+  if (!todo.length || saving()) return;
+  loadMonth(todo[0]).then(function () { if (todo[1]) prefetch(); }).catch(function () {});
 }
 $('prev').onclick = function () { changeMonth(-1); };
 $('next').onclick = function () { changeMonth(1); };
 
 // 起動を速く（2026-11-18）：前回の画面をこの端末に覚えておいて、すぐ出す。裏で最新を読んで入れ替える
-var BOOT_KEY = 'wk_boot_' + String(window.WK_KEY || 'gas').slice(0, 8), booted = false;
+var BOOT_KEY = 'wk_boot_' + String(window.WK_KEY || 'gas').slice(0, 8), booted = false, BOOT = null;
+/** 端末に覚えておく「前回の画面」を、いまの内容にそろえる（振り分ける前の画面が次に開いたとき出ないように） */
+function keepBoot() {
+  if (!BOOT) return;
+  var m = S.months[BOOT.month.info.period]; if (m) BOOT.month = m;
+  try { localStorage.setItem(BOOT_KEY, JSON.stringify(BOOT)); } catch (e) {}
+}
 function startApp(b, fromCache) {
+  BOOT = b;
   S.periods = b.periods; S.categories = b.categories; S.catGroup = b.catGroup || {}; S.groups = b.groups || []; S.role = b.role || 'wata';
   if (!booted) {
     if (S.role === 'che') {
@@ -1785,12 +1931,17 @@ function startApp(b, fromCache) {
   document.body.classList.remove('stale');
   // 2回目（最新が届いた）：まだ月を動かしていない（または同じ月を見ている）・編集中でなければ入れ替える。
   // 前回の表示と開く月がちがうとき（12/10を過ぎて次の月になった、など）も、ここで最新の月に切り替わる
-  if ((!S.userMoved || S.period === b.month.info.period) && !$('sheet').classList.contains('on')) { var tab = S.tab; setMonth(b.month); S.tab = tab; render(); }
+  if (S.want !== S.period) return;
+  if (S.userMoved && S.period !== b.month.info.period) return;
+  if ($('sheet').classList.contains('on')) return refreshSoon();
+  if (S.period === b.month.info.period) swapMonth(S.months[S.period]); else setMonth(b.month);
 }
-try { var cachedBoot = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); if (cachedBoot && cachedBoot.month) startApp(cachedBoot, true); } catch (e) {}
+loadOut();
+try { var cachedBoot = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); if (cachedBoot && cachedBoot.month) { absorb(cachedBoot, 0); startApp(cachedBoot, true); } } catch (e) {}
+if (window.WK_KEY) pump();
 (window.WK_KEY ? call('getBootstrap') : new Promise(function () {})).then(function (b) {
-  try { localStorage.setItem(BOOT_KEY, JSON.stringify(b)); } catch (e) {}
-  startApp(b, false);
+  startApp(b, false); keepBoot();
+  setTimeout(prefetch, 1500);
 }).catch(function (e) {
   if (booted) { document.body.classList.remove('stale'); toast('⚠️ 最新を読めなかった（前に見た内容を表示中）'); return; }
   $('view').innerHTML = '<div class="card">⚠️ 読み込めなかった：' + esc(e && e.message || e) + '</div>';
