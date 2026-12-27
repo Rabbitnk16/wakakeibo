@@ -197,6 +197,23 @@ svg text { fill: var(--sub); font-size: 10px; font-family: inherit; }
 .chebtn .ic2 { font-size: 22px; }
 .chebtn small { display: block; font-weight: 500; font-size: 12px; opacity: .85; }
 .tag.che { background: var(--che-bg); color: var(--che); }
+.phbtn { background: var(--wata-bg); color: var(--wata); }
+.phimg { display: flex; align-items: center; gap: 10px; margin: 16px 0 6px; font-size: 12px; color: var(--sub); cursor: pointer; flex-wrap: wrap; }
+.phimg img { width: 44px; height: 44px; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--line); }
+.phimg.big img { width: 100%; height: auto; }
+.phone { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; background: var(--bg); }
+.phone.off .phv, .phone.off .seg { opacity: .45; }
+.phtop { display: flex; align-items: center; gap: 10px; }
+.phtop input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; margin: 0; }
+.phv { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.phv .mid { flex: 1; min-width: 0; }
+.phv .t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phv .s { color: var(--sub); font-size: 12px; }
+.phv .a { font-weight: 700; font-size: 17px; white-space: nowrap; }
+.phone .seg { margin-top: 8px; } .phone .seg button { padding: 6px 0; font-size: 14px; }
+.phnote { font-size: 12px; margin-top: 8px; border-radius: 10px; padding: 6px 10px; background: var(--soft); color: var(--sub); }
+.phnote.warn { background: var(--warn-bg); color: var(--warn); }
+.phadd { display: block; text-align: center; border: 2px dashed var(--line); border-radius: 14px; padding: 10px; font-weight: 700; font-size: 13px; color: var(--sub); cursor: pointer; }
 .cam { display: flex; gap: 8px; }
 .cam label { flex: 1; display: block; text-align: center; border: 2px dashed var(--che); color: var(--che); border-radius: 14px; padding: 14px 6px; font-weight: 700; cursor: pointer; }
 .cam input { display: none; }
@@ -271,7 +288,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=3ae9c6de'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=94b924a5'); });
 </script>
 </head>
 <body>
@@ -310,6 +327,7 @@ if ('serviceWorker' in navigator) window.addEventListener('load', function () { 
 <div class="veil" id="veil"></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
+<input type="file" id="ph-in" accept="image/*,.heic,.heif" multiple hidden onchange="phPick(this)">
 
 <script>
 var WHO = [
@@ -742,7 +760,7 @@ function hideTx(has) {
 }
 function openSheet(h) { $('sheet').innerHTML = h; $('sheet').classList.add('on'); $('veil').classList.add('on'); }
 function closeSheet() { $('sheet').classList.remove('on'); $('veil').classList.remove('on'); }
-$('veil').onclick = closeSheet;
+$('veil').onclick = function () { closeSheet(); if (PH) render(); }; // 写真を読んだ途中で閉じたら、取り込みに「まだ入ってないよ」を出す
 
 /* ---------- まとめ ---------- */
 function viewSum() {
@@ -1022,7 +1040,7 @@ function openGuide() {
     h += row('🧾', '明細', 'タップで名前・メモ・カテゴリを直せる');
     h += row('👾', '予算', 'カテゴリごとに、あといくら使えるか');
     h += row('📊', 'まとめ', '精算・自分の明細・貯金・純資産');
-    h += row('📥', '取り込み', 'CSV・ちぇちゃんが払った分・現金');
+    h += row('📥', '取り込み', '写真・スクショ・CSV・ちぇちゃんが払った分・現金');
   }
   h += '<div class="gsec">言葉</div>';
   h += row('🏠', 'お家', 'ふたりの物。半分ずつ払う');
@@ -1467,7 +1485,7 @@ function keyBox(again) {
 function saveKey() {
   $('k-save').disabled = true; $('k-save').textContent = '確認中…';
   if (!$('k-in').value.trim()) { $('k-save').disabled = false; $('k-save').textContent = '保存して読み取る'; return toast('上の枠にキーを貼ってね'); }
-  call('saveGeminiKey', $('k-in').value).then(function () { toast('APIキーを保存したよ'); sendPhoto(); })
+  call('saveGeminiKey', $('k-in').value).then(function () { toast('APIキーを保存したよ'); (E && E.resume || sendPhoto)(); })
     .catch(function (e) {
       $('k-save').disabled = false; $('k-save').textContent = '保存して読み取る';
       var el = $('k-err') || (function () { var p = document.createElement('p'); p.id = 'k-err'; p.style.cssText = 'color:var(--over);font-size:12px;font-weight:700;margin:8px 0 0;word-break:break-all'; $('k-save').insertAdjacentElement('afterend', p); return p; })();
@@ -1478,7 +1496,8 @@ function saveKey() {
 function isHeic(f) { return /hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || ''); }
 var heicLib = null;
 function heicToJpeg(f) {
-  $('c-ocr').innerHTML = '<span class="spin" style="width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> iPhoneの写真を変換中…（はじめは少し時間がかかる）';
+  var say = function (h) { if ($('c-ocr')) $('c-ocr').innerHTML = h; };
+  say('<span class="spin" style="width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> iPhoneの写真を変換中…（はじめは少し時間がかかる）');
   heicLib = heicLib || new Promise(function (ok, ng) {
     var sc = document.createElement('script');
     sc.src = 'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js';
@@ -1486,15 +1505,16 @@ function heicToJpeg(f) {
     document.head.appendChild(sc);
   });
   return heicLib.then(function (H) { return H({ blob: f, type: 'image/jpeg', quality: 0.85 }); }).then(function (b) {
-    $('c-ocr').innerHTML = '<span class="spin" style="width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> 読み取り中…（10秒くらい）';
+    say('<span class="spin" style="width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> 読み取り中…（10秒くらい）');
     return b;
   });
 }
-function shrink(file, max) {
+/** min を渡すと、短いほうの辺がそれより小さくならないように（長いスクショの文字がつぶれないように） */
+function shrink(file, max, min) {
   return new Promise(function (ok, ng) {
     var img = new Image(), url = URL.createObjectURL(file);
     img.onload = function () {
-      var sc = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      var sc = Math.min(1, Math.max(max / Math.max(img.width, img.height), (min || 0) / Math.min(img.width, img.height))), c = document.createElement('canvas');
       c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
       ok(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
@@ -1777,6 +1797,161 @@ function saveBudget() {
   (S.role === 'che' ? call('saveCheBudgets', S.period, budgets) : call('saveBudgets', S.period, S.bw, budgets, E.moved)).then(function (m) { closeSheet(); setMonth(m); toast('予算を保存したよ'); }).catch(function (e) { $('b-save').disabled = false; fail(e); });
 }
 
+/* ---------- わたちゃんが写真・スクショから入れる（2026-12-27 本人） ----------
+ * 画像を選ぶ → 1枚ずつAIが読む → 一覧でさっと確認 → まとめて保存。1枚に何件あってもOK。
+ * カード・d払いの分は「速報」と同じあつかいになるので、あとで来る速報・CSVとは裏側でまとまる。
+ * もう入っていそうな分は、はじめからチェックを外しておく（チェックを入れれば「別の買い物」として入る）
+ */
+var PH = null, PH_MAX = 10, PH_SEEN = 'wk_ph_' + String(window.WK_KEY || 'gas').slice(0, 8);
+var PH_PAY = { card: 'カード・d払い', smbc: '三井住友カード', cash: '現金など' };
+function phSeen() { try { return JSON.parse(localStorage.getItem(PH_SEEN) || '[]') || []; } catch (e) { return []; } }
+function phLost() {
+  var txs = S.m ? S.m.txs : [], last = txs.reduce(function (a, t) { return t.source === 'dカード' && t.date > a ? t.date : a; }, '');
+  return txs.filter(function (t) { return t.source === 'dカード速報' && /^写真/.test(t.payType || '') && t.date <= last; });
+}
+function phPick(inp) {
+  var fs = Array.prototype.slice.call(inp.files || []); inp.value = '';
+  if (!fs.length) return;
+  if (!PH) PH = { items: [], imgs: [], queue: [], errs: [], raw: '', run: 0 };
+  var room = PH_MAX - PH.imgs.length - PH.queue.length;
+  if (fs.length > room) { fs = fs.slice(0, Math.max(0, room)); toast('1回に' + PH_MAX + '枚までだよ。残りはあとで入れてね'); }
+  PH.queue = PH.queue.concat(fs); phShow(); if (!PH.busy) phNext();
+}
+/** 画像の中身の目印。同じ画像を前に入れたかを、この端末で覚えておくため */
+function phHash(f) {
+  if (!f.arrayBuffer || !window.crypto || !crypto.subtle) return Promise.resolve('');
+  return f.arrayBuffer().then(function (b) { return crypto.subtle.digest('SHA-1', b); })
+    .then(function (d) { return Array.prototype.map.call(new Uint8Array(d), function (x) { return pad16(x); }).join('').slice(0, 20); }).catch(function () { return ''; });
+}
+function pad16(x) { return ('0' + x.toString(16)).slice(-2); }
+/** 1枚ずつ順番に読む（無料のAIは続けて送ると混むので） */
+function phNext() {
+  var me = PH, f = me.queue[0], hash = '', b64 = '', run = ++me.run;
+  me.busy = !!f; phShow(true);
+  if (!f) return;
+  phHash(f).then(function (h) {
+    hash = h;
+    if (h && me.imgs.some(function (g) { return g.hash === h; })) throw new Error('同じ画像を2回選んでるよ');
+    return shrink(f, 1600, 700).catch(function (e) { if (!isHeic(f)) throw e; return heicToJpeg(f).then(function (j) { return shrink(j, 1600, 700); }); });
+  }).then(function (b) {
+    b64 = b;
+    var late = new Promise(function (ok, ng) { setTimeout(function () { ng(new Error('AIの返事がこなかった。混んでるかも')); }, 70000); });
+    return Promise.race([call('readPurchases', b, 'image/jpeg'), late]);
+  }).then(function (r) {
+    if (PH !== me || run !== me.run) return;
+    me.imgs.push({ hash: hash, src: 'data:image/jpeg;base64,' + b64 }); me.queue.shift();
+    var n = me.imgs.length - 1, seen = hash && phSeen().indexOf(hash) >= 0;
+    me.raw += (me.raw ? '\n\n' : '') + (n + 1) + '枚目 ' + (r.text || '');
+    if (!r.items.length) me.errs.push((n + 1) + '枚目：買い物が見つからなかった');
+    r.items.forEach(function (x, i) {
+      x.img = n; x.key = Date.now().toString(36) + '-' + n + '-' + i + '-' + Math.random().toString(36).slice(2, 8); x.memo = '';
+      if (x.hit && x.hit.kind === 'merge' && x.hit.who) x.who = x.hit.who;
+      // ちがう画像に同じ買い物が写っている（スクショの重なりなど）
+      var twin = me.items.some(function (y) { return y.img !== n && y.date === x.date && y.amount === x.amount && (!y.time || !x.time || y.time === x.time); });
+      x.why = seen ? '🔁 この画像は前に入れたよ' : twin ? '🔁 ほかの画像と同じ買い物みたい' : phWhy(x.hit) || (x.date && x.date < phAgo(100) ? '🗓️ だいぶ前の日付だよ（' + x.date + '）。合ってる？' : '');
+      x.on = !x.why; me.items.push(x);
+    });
+    phNext();
+  }).catch(function (e) {
+    if (PH !== me || run !== me.run) return;
+    var msg = String(e && e.message || e);
+    if (/NEED_KEY/.test(msg)) { me.busy = false; if (!$('ph-list')) return; E = { resume: phNext }; phShow(true); return $('c-ocr') && keyBox(/入れ直/.test(msg)); }
+    if (/この操作はできない/.test(msg)) msg = 'アプリの裏側がまだ新しくなってないみたい。Macで本番に入れてから使ってね';
+    me.queue.shift(); var twice = /2回選んでる/.test(msg); me.errs.push(twice ? msg : '読み取れなかった：' + msg);
+    if (!twice) (me.failed = me.failed || []).push(f);
+    phNext();
+  });
+}
+function phAgo(days) { var d = new Date(Date.now() - days * 86400000); return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()); }
+function phRetry() { PH.queue = PH.queue.concat(PH.failed || []); PH.failed = []; PH.errs = []; if (!PH.busy) phNext(); }
+/** はじめからチェックを外しておく理由（なければ空） */
+function phWhy(h) {
+  if (!h || h.kind === 'merge') return '';
+  if (h.kind === 'covered') return '📥 この日のカードの明細はCSVで取り込み済み。入れると二重になりそう（カード以外で払ったなら、タップして「払い方」を直してね）';
+  return '✅ もう入ってるよ：' + md(h.date) + ' ' + niceName({ name: h.name }).name + ' ' + yen(h.amount) + (h.che ? '（ちぇちゃんが払った分）' : '');
+}
+function phMiss(x) { return [!x.date && '日付', !x.name && 'お店', !x.amount && '金額'].filter(Boolean); }
+function phShow(ifOpen) {
+  if (!PH || (ifOpen && !($('sheet').classList.contains('on') && $('ph-list')))) { if (ifOpen && S.tab === 'imp') render(); return; }
+  var top = $('sheet').scrollTop, spin = '<span class="spin" style="width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> ';
+  var all = PH.imgs.length + PH.queue.length, on = PH.items.filter(function (x) { return x.on; });
+  var h = '<div class="grab"></div><b style="font-size:17px">🖼️ 写真・スクショから入れる</b><div id="c-ocr" class="muted" style="margin-top:6px;font-size:13px">';
+  if (PH.queue.length) h += spin + 'AIが読み取り中…' + (all > 1 ? '（' + (PH.imgs.length + 1) + '枚目 / ' + all + '枚）' : '（10秒くらい）');
+  else if (PH.items.length) h += PH.items.length + '件読めたよ。<b>金額が合ってるか見てから</b>入れてね。ちがうところはタップで直せるよ';
+  h += '</div>';
+  PH.errs.forEach(function (e) { h += '<div class="phnote warn">⚠️ ' + esc(e) + '</div>'; });
+  if (!PH.queue.length && PH.failed && PH.failed.length) h += '<button class="link" onclick="phRetry()">もう一回読む</button>';
+  h += '<div id="ph-list">';
+  PH.imgs.forEach(function (g, n) {
+    var xs = PH.items.filter(function (x) { return x.img === n; }); if (!xs.length) return;
+    h += '<div class="phimg" onclick="this.classList.toggle(\'big\')"><img alt="' + (n + 1) + '枚目の画像" src="' + g.src + '"><span>' + (PH.imgs.length > 1 ? (n + 1) + '枚目・' : '') + 'タップで大きく</span></div>';
+    xs.forEach(function (x) {
+      var i = PH.items.indexOf(x), miss = phMiss(x), nn = niceName({ name: x.name }), p = periodOfDate(x.date), sug = !x.who && x.sug ? whoOf(x.sug) : null;
+      h += '<div class="phone' + (x.on ? '' : ' off') + '"><div class="phtop"><input type="checkbox" aria-label="入れる"' + (x.on ? ' checked' : '') + ' onchange="phOn(' + i + ',this.checked)"><div class="phv" onclick="phEdit(' + i + ')"><div class="mid">';
+      h += '<div class="t">' + (x.name ? esc(nn.name) : 'お店がわからない') + '</div><div class="s">' + (x.date ? md(x.date) : '日付なし') + (x.pay !== 'smbc' && p && p !== S.period ? '（' + +p.slice(5) + '月分）' : '') + '・' + esc(x.category || 'その他') + '・' + { card: 'カード', smbc: '三井住友', cash: '現金など' }[x.pay] + '</div></div><div class="a num">' + (x.amount ? yen(x.amount) : '¥?') + '</div><span class="muted">›</span></div></div>';
+      h += '<div class="seg">' + WHO.map(function (w) { return '<button class="w-' + w.cls + (x.who === w.key ? ' on' : '') + '" onclick="phWho(' + i + ',\'' + w.key + '\')">' + w.short + (sug && sug.key === w.key ? '<small style="font-weight:500">（たぶん）</small>' : '') + '</button>'; }).join('') + '</div>';
+      if (miss.length) h += '<div class="phnote warn">⚠️ ' + miss.join('・') + 'が読めなかったよ。タップして入れてね</div>';
+      if (x.why) h += '<div class="phnote warn">' + esc(x.why) + (x.on ? '<br>→ 別の買い物として入れるよ' : '<br>→ 外してあるよ。別の買い物ならチェックを入れてね') + '</div>';
+      else if (x.hit && x.hit.kind === 'merge') h += '<div class="phnote">⚡ ' + md(x.hit.date) + ' に来てた速報とまとめるよ（二重にならない）</div>';
+      h += '</div>';
+    });
+  });
+  h += '</div>';
+  if (PH.items.length) h += '<p class="muted" style="font-size:12px;margin:4px 2px 10px">「だれの」は選ばなくてもOK（あとで振り分けに出るよ）</p>';
+  if (all < PH_MAX) h += '<label class="phadd" for="ph-in">＋ 画像を足す</label>';
+  if (PH.raw) h += '<details class="raw"><summary>読み取った内容を見る</summary><pre>' + esc(PH.raw) + '</pre></details>';
+  h += '<div class="btns"><button class="btn" onclick="phStop()">やめる</button><button class="btn primary" id="ph-save" onclick="phSave()"' + (on.length && !PH.queue.length ? '' : ' disabled') + '>' +
+    (PH.queue.length ? '読み取り中…' : on.length ? on.length + '件を入れる <span class="num">' + yen(on.reduce(function (a, x) { return a + x.amount; }, 0)) + '</span>' : '入れるものがないよ') + '</button></div>';
+  openSheet(h); $('sheet').scrollTop = top;
+}
+function phStop() { PH = null; closeSheet(); render(); }
+function phOn(i, on) { PH.items[i].on = on; phShow(); }
+function phWho(i, w) { var x = PH.items[i]; x.who = x.who === w ? '' : w; phShow(); }
+/** 1件を直す */
+function phEdit(i) {
+  var x = PH.items[i], nn = niceName({ name: x.name }).name; E = { ph: i, name0: x.name ? nn : '', pay: x.pay, perTouched: !!x.period };
+  var h = '<div class="grab"></div><b style="font-size:17px">読み取った内容を直す</b>';
+  h += '<label class="f">日付</label><input class="in" id="c-date" type="date" value="' + x.date.replace(/\//g, '-') + '" onchange="perFromDate()">';
+  h += '<label class="f">お店・買った物</label><input class="in" id="c-name" value="' + esc(E.name0) + '" placeholder="例：ABCマート">';
+  h += '<label class="f">金額（払った合計）</label><input class="in num" id="c-amt" type="number" inputmode="numeric" value="' + (x.amount || '') + '" placeholder="0">';
+  h += '<label class="f">払い方</label><div class="seg">' + Object.keys(PH_PAY).map(function (k) { return '<button class="w-wata' + (x.pay === k ? ' on' : '') + '" style="font-size:13px" onclick="phPay(this,\'' + k + '\')">' + PH_PAY[k] + '</button>'; }).join('') + '</div>';
+  h += '<div class="muted" style="font-size:12px;margin-top:4px">カード・d払いは、あとで来る速報やCSVとまとまるよ。カードの明細に出ない払い方は「現金など」</div>';
+  h += '<label class="f">カテゴリ</label><select class="in" id="c-cat">' + catOptions(x.category || 'その他') + '</select>';
+  h += '<label class="f">メモ</label><input class="in" id="c-memo" value="' + esc(x.memo) + '">';
+  h += '<div id="ph-per"' + (x.pay === 'cash' ? '' : ' hidden') + '><label class="f">どの月に入れる？（日付から自動）</label><select class="in" id="c-per" onchange="E.perTouched=true;perNote()"></select><div class="muted" id="c-pernote" style="font-size:12px;margin-top:4px"></div></div>';
+  h += '<div class="btns"><button class="btn" onclick="phShow()">もどる</button><button class="btn primary" onclick="phEdited()">これでOK</button></div>';
+  openSheet(h); $('sheet').scrollTop = 0; perOptions(x.period || periodOfDate(x.date) || S.period); perNote();
+}
+function phPay(b, k) { E.pay = k; Array.prototype.forEach.call(b.parentNode.children, function (y) { y.classList.toggle('on', y === b); }); $('ph-per').hidden = k !== 'cash'; }
+function phEdited() {
+  var x = PH.items[E.ph], d = $('c-date').value.replace(/-/g, '/'), a = Number($('c-amt').value) || 0, nm = $('c-name').value.trim();
+  if (d !== x.date || a !== x.amount || E.pay !== x.pay) { x.hit = null; x.why = ''; } // 変わったら、もう入っているかは保存のときに見直す
+  if (nm !== E.name0) x.name = nm;
+  x.date = d; x.amount = a; x.pay = E.pay; x.category = $('c-cat').value; x.memo = $('c-memo').value; x.period = E.pay === 'cash' && E.perTouched ? $('c-per').value : '';
+  if (!x.why) x.on = true;
+  phShow();
+}
+function phSave() {
+  var me = PH, xs = me.items.filter(function (x) { return x.on; }), bad = xs.filter(function (x) { return phMiss(x).length || x.amount < 0; })[0];
+  if (bad) { phEdit(me.items.indexOf(bad)); return toast(phMiss(bad).join('・') + 'を入れてね'); }
+  $('ph-save').disabled = true; $('ph-save').textContent = '保存中…';
+  call('savePurchases', xs.map(function (x) {
+    return { key: x.key, date: x.date, time: x.time, name: x.name, amount: x.amount, pay: x.pay, who: x.who, category: x.category, memo: x.memo, period: x.period || '', force: !!x.why && !/^🗓️/.test(x.why) };
+  })).then(function (r) {
+    var ok = {}, back = {}; r.saved.forEach(function (k) { ok[k] = 1; }); r.skipped.forEach(function (s) { back[s.key] = s.hit; });
+    var hs = xs.filter(function (x) { return ok[x.key]; }).map(function (x) { return me.imgs[x.img].hash; }).filter(Boolean);
+    try { localStorage.setItem(PH_SEEN, JSON.stringify(phSeen().filter(function (h) { return hs.indexOf(h) < 0; }).concat(hs.filter(function (h, i) { return hs.indexOf(h) === i; })).slice(-300))); } catch (e) {}
+    me.items = me.items.filter(function (x) { return back[x.key]; }); me.errs = [];
+    me.items.forEach(function (x) { x.hit = back[x.key]; x.why = phWhy(x.hit); x.on = false; });
+    var open = PH === me && $('sheet').classList.contains('on');
+    if (!me.items.length && PH === me) { PH = null; if (open) closeSheet(); }
+    if (r.month) setMonth(r.month);
+    if (me.items.length && PH === me) phShow();
+    var n = r.added + r.merged;
+    toast((n ? n + '件入れたよ' + (r.merged ? '（' + r.merged + '件は速報とまとめた）' : '') : '') + (r.skipped.length ? (n ? '・' : '') + r.skipped.length + '件はもう入ってるみたい' : ''));
+  }).catch(function (e) { if (PH === me && $('sheet').classList.contains('on')) phShow(); fail(e); });
+}
+
 /* ---------- 取り込み ---------- */
 function viewImp() {
   var h = '';
@@ -1801,6 +1976,10 @@ function viewImp() {
   }
   if (S.imp && S.imp.loading) return '<div class="card loading"><span class="spin"></span><div>読み込み中…</div></div>';
   // 2026-11-18 文字へらし：ボタン3つと、最近の取り込みだけ
+  if (PH && !$('sheet').classList.contains('on') && (PH.items.length || PH.queue.length)) h += '<div class="alert" onclick="phShow();if(!PH.busy)phNext()">📷 画像から読んだ分が <b>まだ入ってないよ</b> →</div>';
+  var lost = phLost(); // カードの明細を取り込んだあとも組にならずに残った、写真の分
+  if (lost.length) h += '<div class="alert" onclick="openEdit(\'' + esc(lost[0].id) + '\')">📷 カードの明細に見つからない写真の分が <b>' + lost.length + '件</b>：' + esc(niceName(lost[0]).name) + ' ' + yen(lost[0].amount) + (lost.length > 1 ? ' など' : '') + ' →<br><span class="muted" style="font-size:12px">ポイントを使って金額が変わった、などで二重になってるかも。明細にあれば、こっちを消してね</span></div>';
+  h += '<label class="chebtn phbtn" for="ph-in"><span class="ic2">🖼️</span><span>写真・スクショから入れる<small>選ぶだけで、日付・お店・金額が入るよ</small></span></label>';
   h += '<button class="chebtn" onclick="openChe()"><span class="ic2">📷</span><span>ちぇちゃんが払った分</span></button>';
   h += '<button class="chebtn" onclick="openCash()"><span class="ic2">💴</span><span>現金で払った分</span></button>';
   h += '<label class="drop" style="margin-top:4px"><b>📥 dカードのCSVを選ぶ</b><input type="file" accept=".csv,text/csv" onchange="pickFile(this)"></label>';
