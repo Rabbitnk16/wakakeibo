@@ -213,6 +213,12 @@ svg text { fill: var(--sub); font-size: 10px; font-family: inherit; }
 .phone .seg { margin-top: 8px; } .phone .seg button { padding: 6px 0; font-size: 14px; }
 .phnote { font-size: 12px; margin-top: 8px; border-radius: 10px; padding: 6px 10px; background: var(--soft); color: var(--sub); }
 .phnote.warn { background: var(--warn-bg); color: var(--warn); }
+.phdup { border: 1px dashed var(--line); border-radius: 14px; padding: 10px 12px; margin: 14px 0 10px; font-size: 13px; }
+.phdup > b { display: block; }
+.phdup .r { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.phdup .r .phv { font-size: 13px; } .phdup .r .phv .a { font-size: 14px; }
+.phdup .r p { margin: 3px 0 0; font-size: 12px; color: var(--sub); }
+.phdup .link { font-size: 12px; padding: 4px 0 0; }
 .phadd { display: block; text-align: center; border: 2px dashed var(--line); border-radius: 14px; padding: 10px; font-weight: 700; font-size: 13px; color: var(--sub); cursor: pointer; }
 .cam { display: flex; gap: 8px; }
 .cam label { flex: 1; display: block; text-align: center; border: 2px dashed var(--che); color: var(--che); border-radius: 14px; padding: 14px 6px; font-weight: 700; cursor: pointer; }
@@ -288,7 +294,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=8e2f7d27'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=959934ed'); });
 </script>
 </head>
 <body>
@@ -1800,7 +1806,8 @@ function saveBudget() {
 /* ---------- わたちゃんが写真・スクショから入れる（2026-12-27 本人） ----------
  * 画像を選ぶ → 1枚ずつAIが読む → 一覧でさっと確認 → まとめて保存。1枚に何件あってもOK。
  * カード・d払いの分は「速報」と同じあつかいになるので、あとで来る速報・CSVとは裏側でまとまる。
- * もう入っていそうな分は、はじめからチェックを外しておく（チェックを入れれば「別の買い物」として入る）
+ * もう入っていそうな分は「入れない分」に分けて、チェックは出さない。別の買い物のときだけ、確かめてから入れる
+ * （2026-12-27：チェックを外してあるだけだと、入れ忘れに見えて、もう一度入れてしまった）
  */
 var PH = null, PH_MAX = 10, PH_SEEN = 'wk_ph_' + String(window.WK_KEY || 'gas').slice(0, 8);
 var PH_PAY = { card: 'カード・d払い', smbc: '三井住友カード', cash: '現金など' };
@@ -1848,8 +1855,9 @@ function phNext() {
       if (x.hit && x.hit.kind === 'merge' && x.hit.who) x.who = x.hit.who;
       // ちがう画像に同じ買い物が写っている（スクショの重なりなど）
       var twin = me.items.some(function (y) { return y.img !== n && y.date === x.date && y.amount === x.amount && (!y.time || !x.time || y.time === x.time); });
-      x.why = seen ? '🔁 この画像は前に入れたよ' : twin ? '🔁 ほかの画像と同じ買い物みたい' : phWhy(x.hit) || (x.date && x.date < phAgo(100) ? '🗓️ だいぶ前の日付だよ（' + x.date + '）。合ってる？' : '');
-      x.on = !x.why; me.items.push(x);
+      x.dup = phWhy(x.hit) || (seen ? '🔁 この画像は前に入れたよ' : twin ? '🔁 ほかの画像と同じ買い物みたい' : '');
+      x.why = x.dup ? '' : (x.date && x.date < phAgo(100) ? '🗓️ だいぶ前の日付だよ（' + x.date + '）。合ってる？' : '');
+      x.on = !x.why && !x.dup; me.items.push(x);
     });
     phNext();
   }).catch(function (e) {
@@ -1868,23 +1876,25 @@ function phRetry() { PH.queue = PH.queue.concat(PH.failed || []); PH.failed = []
 function phWhy(h) {
   if (!h || h.kind === 'merge') return '';
   if (h.kind === 'nisa') return '🌱 NISAの積立は「毎月の項目」で数えてるよ。入れると二重になりそう';
-  if (h.kind === 'covered') return '📥 この日のカードの明細はCSVで取り込み済み。入れると二重になりそう（カード以外で払ったなら、タップして「払い方」を直してね）';
-  return '✅ もう入ってるよ：' + md(h.date) + ' ' + niceName({ name: h.name }).name + ' ' + yen(h.amount) + (h.che ? '（ちぇちゃんが払った分）' : '');
+  if (h.kind === 'covered') return '📥 この日のカードの明細はCSVで取り込み済み。入れると二重になりそう（カード以外で払ったなら、ここをタップして「払い方」を直してね）';
+  return '✅ もう入ってるよ：' + md(h.date) + ' ' + niceName({ name: h.name }).name + ' ' + yen(h.amount) + (h.who && !h.che ? '（' + h.who + '）' : '') + (h.che ? '（ちぇちゃんが払った分）' : '');
 }
 function phMiss(x) { return [!x.date && '日付', !x.name && 'お店', !x.amount && '金額'].filter(Boolean); }
 function phShow(ifOpen) {
   if (!PH || (ifOpen && !($('sheet').classList.contains('on') && $('ph-list')))) { if (ifOpen && S.tab === 'imp') render(); return; }
   var top = $('sheet').scrollTop, spin = '<span class="spin" style="width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> ';
   var all = PH.imgs.length + PH.queue.length, on = PH.items.filter(function (x) { return x.on; });
+  var show = PH.items.filter(function (x) { return !x.dup || x.sure; }), dups = PH.items.filter(function (x) { return x.dup && !x.sure; });
   var h = '<div class="grab"></div><b style="font-size:17px">🖼️ 写真・スクショから入れる</b><div id="c-ocr" class="muted" style="margin-top:6px;font-size:13px">';
   if (PH.queue.length) h += spin + 'AIが読み取り中…' + (all > 1 ? '（' + (PH.imgs.length + 1) + '枚目 / ' + all + '枚）' : '（10秒くらい）');
-  else if (PH.items.length) h += PH.items.length + '件読めたよ。<b>金額が合ってるか見てから</b>入れてね。ちがうところはタップで直せるよ';
+  else if (show.length) h += show.length + '件を入れるよ。<b>金額が合ってるか見てから</b>「入れる」を押してね。ちがうところはタップで直せるよ';
+  else if (dups.length) h += dups.every(function (x) { return x.hit && (x.hit.kind === 'same' || x.hit.kind === 'nisa'); }) ? '<b style="color:var(--oie)">✅ ' + dups.length + '件とも、もう家計簿に入ってるよ。</b>何もしなくて大丈夫' : '新しく入れる分はなかったよ';
   h += '</div>';
   PH.errs.forEach(function (e) { h += '<div class="phnote warn">⚠️ ' + esc(e) + '</div>'; });
   if (!PH.queue.length && PH.failed && PH.failed.length) h += '<button class="link" onclick="phRetry()">もう一回読む</button>';
   h += '<div id="ph-list">';
   PH.imgs.forEach(function (g, n) {
-    var xs = PH.items.filter(function (x) { return x.img === n; }); if (!xs.length) return;
+    var xs = show.filter(function (x) { return x.img === n; }); if (!xs.length) return;
     h += '<div class="phimg" onclick="this.classList.toggle(\'big\')"><img alt="' + (n + 1) + '枚目の画像" src="' + g.src + '"><span>' + (PH.imgs.length > 1 ? (n + 1) + '枚目・' : '') + 'タップで大きく</span></div>';
     xs.forEach(function (x) {
       var i = PH.items.indexOf(x), miss = phMiss(x), nn = niceName({ name: x.name }), p = periodOfDate(x.date), sug = !x.who && x.sug ? whoOf(x.sug) : null;
@@ -1892,21 +1902,33 @@ function phShow(ifOpen) {
       h += '<div class="t">' + (x.name ? esc(nn.name) : 'お店がわからない') + '</div><div class="s">' + (x.date ? md(x.date) : '日付なし') + (x.pay !== 'smbc' && p && p !== S.period ? '（' + +p.slice(5) + '月分）' : '') + '・' + esc(x.category || 'その他') + '・' + { card: 'カード', smbc: '三井住友', cash: '現金など' }[x.pay] + '</div></div><div class="a num">' + (x.amount ? yen(x.amount) : '¥?') + '</div><span class="muted">›</span></div></div>';
       h += '<div class="seg">' + WHO.map(function (w) { return '<button class="w-' + w.cls + (x.who === w.key ? ' on' : '') + '" onclick="phWho(' + i + ',\'' + w.key + '\')">' + w.short + (sug && sug.key === w.key ? '<small style="font-weight:500">（たぶん）</small>' : '') + '</button>'; }).join('') + '</div>';
       if (miss.length) h += '<div class="phnote warn">⚠️ ' + miss.join('・') + 'が読めなかったよ。タップして入れてね</div>';
-      if (x.why) h += '<div class="phnote warn">' + esc(x.why) + (x.on ? '<br>→ 別の買い物として入れるよ' : '<br>→ 外してあるよ。別の買い物ならチェックを入れてね') + '</div>';
+      if (x.why) h += '<div class="phnote warn">' + esc(x.why) + (x.on ? '' : '<br>→ 外してあるよ。合ってたらチェックを入れてね') + '</div>';
+      if (x.sure) h += '<div class="phnote warn">⚠️ <b>別の買い物として、もう1件ふえるよ。</b>同じ買い物ならチェックを外してね<br>' + esc(x.dup) + '</div>';
       else if (x.hit && x.hit.kind === 'merge') h += '<div class="phnote">⚡ ' + md(x.hit.date) + ' に来てた速報とまとめるよ（二重にならない）</div>';
       h += '</div>';
     });
   });
   h += '</div>';
-  if (PH.items.length) h += '<p class="muted" style="font-size:12px;margin:4px 2px 10px">「だれの」は選ばなくてもOK（あとで振り分けに出るよ）</p>';
+  if (dups.length) h += '<div class="phdup"><b>入れない分（' + dups.length + '件）</b>' + dups.map(function (x) {
+    var i = PH.items.indexOf(x);
+    return '<div class="r"><div class="phv" onclick="phEdit(' + i + ')"><div class="mid"><div class="t">' + esc(niceName({ name: x.name }).name) + '</div></div><span class="s">' + md(x.date) + '</span><div class="a num">' + yen(x.amount) + '</div></div><p>' + esc(x.dup) + '</p><button class="link" onclick="phSure(' + i + ')">別の買い物なので入れる</button></div>';
+  }).join('') + '</div>';
+  if (show.length) h += '<p class="muted" style="font-size:12px;margin:4px 2px 10px">「だれの」は選ばなくてもOK（あとで振り分けに出るよ）</p>';
   if (all < PH_MAX) h += '<label class="phadd" for="ph-in">＋ 画像を足す</label>';
   if (PH.raw) h += '<details class="raw"><summary>読み取った内容を見る</summary><pre>' + esc(PH.raw) + '</pre></details>';
-  h += '<div class="btns"><button class="btn" onclick="phStop()">やめる</button><button class="btn primary" id="ph-save" onclick="phSave()"' + (on.length && !PH.queue.length ? '' : ' disabled') + '>' +
+  if (dups.length && !show.length && !PH.queue.length) h += '<div class="btns"><button class="btn primary" onclick="phStop()">とじる</button></div>';
+  else h += '<div class="btns"><button class="btn" onclick="phStop()">やめる</button><button class="btn primary" id="ph-save" onclick="phSave()"' + (on.length && !PH.queue.length ? '' : ' disabled') + '>' +
     (PH.queue.length ? '読み取り中…' : on.length ? on.length + '件を入れる <span class="num">' + yen(on.reduce(function (a, x) { return a + x.amount; }, 0)) + '</span>' : '入れるものがないよ') + '</button></div>';
   openSheet(h); $('sheet').scrollTop = top;
 }
 function phStop() { PH = null; closeSheet(); render(); }
-function phOn(i, on) { PH.items[i].on = on; phShow(); }
+function phOn(i, on) { var x = PH.items[i]; x.on = on; if (!on) x.sure = false; phShow(); }
+/** もう入っていそうな分を、別の買い物として入れる：何と重なるかを見せて確かめてから */
+function phSure(i) {
+  var x = PH.items[i];
+  if (!confirm(x.dup + '\n\n' + md(x.date) + ' ' + niceName({ name: x.name }).name + ' ' + yen(x.amount) + ' を、別の買い物としてもう1件入れる？\n同じ買い物なら「キャンセル」にしてね（入れると二重になるよ）')) return;
+  x.sure = x.on = true; phShow();
+}
 function phWho(i, w) { var x = PH.items[i]; x.who = x.who === w ? '' : w; phShow(); }
 /** 1件を直す */
 function phEdit(i) {
@@ -1926,10 +1948,10 @@ function phEdit(i) {
 function phPay(b, k) { E.pay = k; Array.prototype.forEach.call(b.parentNode.children, function (y) { y.classList.toggle('on', y === b); }); $('ph-per').hidden = k !== 'cash'; }
 function phEdited() {
   var x = PH.items[E.ph], d = $('c-date').value.replace(/-/g, '/'), a = Number($('c-amt').value) || 0, nm = $('c-name').value.trim();
-  if (d !== x.date || a !== x.amount || E.pay !== x.pay) { x.hit = null; x.why = ''; } // 変わったら、もう入っているかは保存のときに見直す
+  if (d !== x.date || a !== x.amount || E.pay !== x.pay) { x.hit = null; x.why = x.dup = ''; x.sure = false; } // 変わったら、もう入っているかは保存のときに見直す
   if (nm !== E.name0) x.name = nm;
   x.date = d; x.amount = a; x.pay = E.pay; x.category = $('c-cat').value; x.memo = $('c-memo').value; x.period = E.pay === 'cash' && E.perTouched ? $('c-per').value : '';
-  if (!x.why) x.on = true;
+  if (!x.why && !x.dup) x.on = true;
   phShow();
 }
 function phSave() {
@@ -1937,13 +1959,13 @@ function phSave() {
   if (bad) { phEdit(me.items.indexOf(bad)); return toast(phMiss(bad).join('・') + 'を入れてね'); }
   $('ph-save').disabled = true; $('ph-save').textContent = '保存中…';
   call('savePurchases', xs.map(function (x) {
-    return { key: x.key, date: x.date, time: x.time, name: x.name, amount: x.amount, pay: x.pay, who: x.who, category: x.category, memo: x.memo, period: x.period || '', force: !!x.why && !/^🗓️/.test(x.why) };
+    return { key: x.key, date: x.date, time: x.time, name: x.name, amount: x.amount, pay: x.pay, who: x.who, category: x.category, memo: x.memo, period: x.period || '', sure: !!(x.dup && x.sure) };
   })).then(function (r) {
     var ok = {}, back = {}; r.saved.forEach(function (k) { ok[k] = 1; }); r.skipped.forEach(function (s) { back[s.key] = s.hit; });
     var hs = xs.filter(function (x) { return ok[x.key]; }).map(function (x) { return me.imgs[x.img].hash; }).filter(Boolean);
     try { localStorage.setItem(PH_SEEN, JSON.stringify(phSeen().filter(function (h) { return hs.indexOf(h) < 0; }).concat(hs.filter(function (h, i) { return hs.indexOf(h) === i; })).slice(-300))); } catch (e) {}
     me.items = me.items.filter(function (x) { return back[x.key]; }); me.errs = [];
-    me.items.forEach(function (x) { x.hit = back[x.key]; x.why = phWhy(x.hit); x.on = false; });
+    me.items.forEach(function (x) { x.hit = back[x.key]; x.dup = phWhy(x.hit); x.why = ''; x.on = x.sure = false; });
     var open = PH === me && $('sheet').classList.contains('on');
     if (!me.items.length && PH === me) { PH = null; if (open) closeSheet(); }
     if (r.month) setMonth(r.month);
