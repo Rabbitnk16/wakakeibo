@@ -271,7 +271,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=1a2c2357'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=3ae9c6de'); });
 </script>
 </head>
 <body>
@@ -339,7 +339,7 @@ function rawCall(fn, args) {
       .then(function (j) { if (!j.ok) { var er = new Error(j.error); er.server = true; throw er; } return j.data; }, function (e) { throw /Failed to fetch|NetworkError|Load failed/i.test(String(e)) ? new Error('つながらなかった。電波を確認してね') : e; });
   }
   return new Promise(function (ok, ng) {
-    var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { ng(e); });
+    var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) { var er = new Error(e && e.message ? e.message : e); er.server = true; ng(er); });
     r[fn].apply(r, args);
   });
 }
@@ -1938,7 +1938,7 @@ function startApp(b, fromCache) {
 }
 loadOut();
 try { var cachedBoot = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); if (cachedBoot && cachedBoot.month) { absorb(cachedBoot, 0); startApp(cachedBoot, true); } } catch (e) {}
-if (window.WK_KEY) pump();
+if (window.WK_KEY || !window.WK_API) pump();
 (window.WK_KEY ? call('getBootstrap') : new Promise(function () {})).then(function (b) {
   startApp(b, false); keepBoot();
   setTimeout(prefetch, 1500);
