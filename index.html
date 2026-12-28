@@ -178,6 +178,8 @@ svg text { fill: var(--sub); font-size: 10px; font-family: inherit; }
 .bar { height: 7px; background: var(--soft); border-radius: 4px; overflow: hidden; margin: 6px 0 3px; position: relative; }
 .bar i { display: block; height: 100%; border-radius: 4px; }
 .brow .r { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); }
+.molab { font-size: 11px; font-weight: 500; color: var(--sub); }
+.moline { display: flex; justify-content: space-between; gap: 8px; background: var(--soft); border-radius: 8px; padding: 4px 8px; margin-top: 5px; font-size: 12px; }
 .ovlink { color: var(--accent); font-weight: 700; padding: 4px 10px 4px 0; margin: -4px 0; }
 .over { color: var(--over); font-weight: 700; } .under { color: var(--ok); font-weight: 700; }
 .bighead { text-align: center; padding: 18px 16px; }
@@ -295,7 +297,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=8ee382bf'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=21727f44'); });
 </script>
 </head>
 <body>
@@ -1695,7 +1697,7 @@ function enemyCard(e, d) {
   var E2 = ENEMIES[e], h = '<div class="enemy"><div class="eh" style="background:var(--e' + e + '-bg);color:var(--e' + e + ')">';
   h += '<span class="ebadge" style="background:var(--e' + e + ')">' + e + '</span><div class="nm">' + E2.name + '</div><div class="tot num">';
   if (e === 1) h += yen(d.total) + '<small>▾</small>';
-  else if (d.budget) h += '<span class="' + (d.over > 0 ? 'over' : '') + '">' + yen(d.used) + '</span><small>/ ' + yen(d.budget) + (d.yearly ? '（年）' : '') + '</small>';
+  else if (d.budget) h += '<span class="' + (d.over > 0 ? 'over' : '') + '">' + yen(d.used) + '</span><small>/ ' + yen(d.budget) + (d.yearly ? '（年）' : '') + '</small>' + (d.yearly ? '<small>今月 ' + yen(moUsed(d.rows)) + ' / ' + yen(perMonth(d.budget)) + '（月）</small>' : '');
   else h += yen(d.yearly ? d.year : d.month) + '<small>' + (d.yearly ? '今年' : '今月') + '・予算なし</small>';
   h += '</div></div><div class="eb">';
   // 2026-12-12 本人：①〜④とも ▸ で開け閉め。②だけ最初から開いておく
@@ -1716,16 +1718,19 @@ function enemyCard(e, d) {
     var gl = groupRows(d.rows).sort(function (a, b) { return (b.budget ? b.usedB / b.budget : -1) - (a.budget ? a.usedB / a.budget : -1) || b.used - a.used; }); // オーバーに近い順
     gl.forEach(function (g) {
       var sub = g.rows.length > 1 || g.rows[0].category !== g.name;
-      var top = '<div class="l"><b>' + (sub ? '<span class="muted" style="font-size:11px">▸ </span>' : '') + esc(g.name) + '</b><b class="num">' + yen(g.used) + (g.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(g.budget) + '</span>' : '') + '</b></div>';
+      var top = '<div class="l"><b>' + (sub ? '<span class="muted" style="font-size:11px">▸ </span>' : '') + esc(g.name) + '</b><b class="num">' + yLab(d.yearly) + yen(g.budget ? g.usedB : g.used) + (g.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(g.budget) + '</span>' : '') + '</b></div>';
       if (g.budget) {
         var pct = g.usedB / g.budget * 100, col = g.usedB > g.budget ? 'var(--over)' : pct >= 80 ? 'var(--warn)' : 'var(--e' + e + ')';
-        top += '<div class="bar"><i style="width:' + Math.min(100, pct).toFixed(1) + '%;background:' + col + '"></i></div><div class="r num">' + overLink(e, g.name) + (g.usedB > g.budget ? '<span class="over">+' + yen(g.usedB - g.budget) + ' オーバー</span>' : '<span class="under">あと ' + yen(g.budget - g.usedB) + '</span>') + '</div>';
+        top += '<div class="bar"><i style="width:' + Math.min(100, pct).toFixed(1) + '%;background:' + col + '"></i></div><div class="r num">' + overLink(e, g.name) + (g.usedB > g.budget ? '<span class="over">+' + yen(g.usedB - g.budget) + ' オーバー</span>' : '<span class="under">' + (d.yearly ? '年の残り ' : 'あと ') + yen(g.budget - g.usedB) + '</span>') + '</div>' + (d.yearly ? moLine(moUsed(g.rows), g.budget) : '');
+        // 2026-12-29：上の金額は、オーバーの計算と同じ「予算を決めたカテゴリ」だけにする（前は予算なしの分も足していて、オーバーの額と合わなかった）
+        if (g.used !== g.usedB) top += '<div class="muted num" style="font-size:12px;margin-top:4px">ほかに予算なしの分 ' + yen(g.used - g.usedB) + '</div>';
       }
       if (!sub) { h += subRow(g.rows[0], e, false); return; }
       h += '<details class="brow gfold"><summary style="list-style:none;cursor:pointer">' + top + '</summary>';
       g.rows.forEach(function (r) { h += subRow(r, e, true); });
       h += '</details>';
     });
+    if (d.yearly && d.budget) h += '<p class="muted" style="font-size:11px;margin:8px 0 0">積み立て＝年の予算を12か月に分けて、' + Number(S.m.info.period.slice(5)) + '月分までためた額。赤くなるのは年の予算を超えたときだけ</p>';
   }
   return h + '</div></details>';
 }
@@ -1735,14 +1740,25 @@ function groupRows(rows) {
   rows.forEach(function (r) { var g = grpOf(r.category); if (!m[g]) { m[g] = { name: g, rows: [], used: 0, budget: 0, usedB: 0 }; out.push(m[g]); } m[g].rows.push(r); m[g].used += r.used; m[g].budget += r.budget || 0; if (r.budget) m[g].usedB += r.used; });
   return out.sort(function (a, b) { return b.budget - a.budget || b.used - a.used; });
 }
+/* 2026-12-29 本人：年の予算を毎月に振り分けて、それに対して今月いくら使ったかも見たい
+ * 半年に1回のヘアや、結婚式のある月は、月の分とくらべると必ず超える（本人）→ 月では赤くしない。
+ * 毎月の分がたまっていく「積み立て」（年の予算÷12×今月まで）と今月の額を並べて、赤は年の予算を超えたときだけ */
+function perMonth(yearBudget) { return Math.round(yearBudget / 12); }
+function savedUp(yearBudget) { return Math.round(yearBudget * Number(S.m.info.period.slice(5)) / 12); }
+/** 今月の額（予算を決めているカテゴリだけ。年の予算とくらべるので） */
+function moUsed(rows) { return rows.reduce(function (a, r) { return a + (r.budget ? r.month : 0); }, 0); }
+function yLab(yearly) { return yearly ? '<span class="molab">今年 </span>' : ''; }
+function moLine(month, yearBudget) {
+  return '<div class="moline num"><span><span class="molab">今月 </span><b>' + yen(month) + '</b> <span class="muted" style="font-size:12px">/ 月あたり ' + yen(perMonth(yearBudget)) + '</span></span><span class="muted" style="font-size:12px;white-space:nowrap">積み立て ' + yen(savedUp(yearBudget)) + '</span></div>';
+}
 function subRow(r, e, indent) {
   var h = '';
   {
-      h += '<div class="brow"' + (indent ? ' style="padding-left:14px;font-size:13px"' : '') + '><div class="l"><span>' + (indent ? '└ ' : '') + esc(r.category) + '</span><b class="num">' + yen(r.used) + (r.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(r.budget) + '</span>' : '') + '</b></div>';
+      h += '<div class="brow"' + (indent ? ' style="padding-left:14px;font-size:13px"' : '') + '><div class="l"><span>' + (indent ? '└ ' : '') + esc(r.category) + '</span><b class="num">' + yLab(e > 2) + yen(r.used) + (r.budget ? ' <span class="muted" style="font-weight:500">/ ' + yen(r.budget) + '</span>' : '') + '</b></div>';
       if (r.budget) {
         var pct = Math.min(100, r.used / r.budget * 100);
         h += '<div class="bar"><i style="width:' + pct.toFixed(1) + '%;background:' + (r.over > 0 ? 'var(--over)' : pct >= 80 ? 'var(--warn)' : 'var(--e' + e + ')') + '"></i></div>';
-        h += '<div class="r num">' + overLink(e, grpOf(r.category), r.category) + (r.over > 0 ? '<span class="over">+' + yen(r.over) + '</span>' : '<span class="under">あと ' + yen(-r.over) + '</span>') + '</div>';
+        h += '<div class="r num">' + overLink(e, grpOf(r.category), r.category) + (r.over > 0 ? '<span class="over">+' + yen(r.over) + '</span>' : '<span class="under">' + (e > 2 ? '年の残り ' : 'あと ') + yen(-r.over) + '</span>') + '</div>' + (e > 2 ? moLine(r.month, r.budget) : '');
       } else {
 
       }
@@ -1806,7 +1822,7 @@ function openOver(d) {
   });
   var h = '<div class="grab"></div><b style="font-size:17px">' + '①②③④'.charAt(e - 1) + ' ' + esc(d.c || d.g) + '：何に使った？</b>';
   h += '<div class="row num" style="margin-top:4px"><span class="muted">' + (e === 2 ? '今月' : '今年') + ' ' + yen(o.used) + ' ／ 予算 ' + yen(o.budget) + '</span><b class="over" style="white-space:nowrap">+' + yen(o.used - o.budget) + ' オーバー</b></div>';
-  // 予算を決めていないカテゴリは、オーバーの計算に入っていない（カードの費目の金額には入っている）
+  // 予算を決めていないカテゴリは、オーバーの計算に入っていない（カードでは「ほかに予算なしの分」）
   var free = d.c ? [] : S.m.budget[S.bw].enemies[e].rows.filter(function (r) { return !r.budget && r.used && grpOf(r.category) === d.g; });
   if (free.length) h += '<p class="muted" style="font-size:12px;margin:6px 0 0">予算なしの ' + free.map(function (r) { return esc(r.category) + ' ' + yen(r.used); }).join('、') + ' は入れてないよ</p>';
   h += body + (can ? '<p class="muted" style="font-size:12px;margin:10px 4px 0">' + (e === 2 ? '' : '今月分は、') + 'タップするとカテゴリやだれの分かを直せるよ</p>' : '');
