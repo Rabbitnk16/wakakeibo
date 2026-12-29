@@ -102,7 +102,8 @@ nav button.on .ic { filter: none; opacity: 1; }
 .item .mid { flex: 1; min-width: 0; }
 .item .t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .s { color: var(--sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item .a { font-weight: 700; white-space: nowrap; }
+.item .a { font-weight: 700; white-space: nowrap; text-align: right; }
+.item .a small { display: block; font-size: 11px; font-weight: 500; color: var(--sub); }
 .sumseg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--soft); border-radius: 14px; padding: 4px; margin-bottom: 12px; }
 .sumseg button { border: 0; background: none; border-radius: 10px; padding: 8px 0; font-size: 13px; font-weight: 700; color: var(--sub); cursor: pointer; }
 .sumseg button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
@@ -297,7 +298,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=21727f44'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=c85c9f55'); });
 </script>
 </head>
 <body>
@@ -630,15 +631,11 @@ function viewList() {
     if (q && (title(t) + ' ' + t.name + ' ' + t.memo + ' ' + t.category).toLowerCase().indexOf(q) < 0) return false;
     return true;
   });
-  // 2026-12-12 本人：「全部」では、ちぇちゃんが払って半分ずつに分けた2行を1行にまとめて、払った合計の金額で出す
+  // 2026-12-12 本人：「全部」では、ちぇちゃんが払って半分ずつに分けた2行を1行にまとめる
+  // 2026-12-29 本人：全額払うように見える → 払った合計ではなく、わたちゃんの半分の金額で出す（合計は金額の下に小さく）
   if (f === '全部') {
-    var seen = {};
-    txs = txs.reduce(function (out, t) {
-      if (t.payer !== 'ちぇちゃん') { out.push(t); return out; }
-      var k = gidOf(t.id);
-      if (seen[k]) { seen[k].amount += t.amount; seen[k].pairN++; return out; }
-      seen[k] = Object.assign({}, t, { pairN: 1, memo: memoUser(t.memo) }); out.push(seen[k]); return out;
-    }, []);
+    txs = txs.filter(function (t) { return !(t.who === 'ちぇちゃん' && cheWhole(t)); })
+      .map(function (t) { return t.payer === 'ちぇちゃん' ? Object.assign({}, t, { memo: memoUser(t.memo) }) : t; });
   }
   var total = txs.reduce(function (a, t) { return a + t.amount; }, 0);
   var opts = ['全部'].concat(WHO.map(function (w) { return w.key; }), ['要確認']);
@@ -676,12 +673,12 @@ function listBody(txs, total) {
       h += '<div class="item" onclick="' + (che ? 'openChe' : 'openEdit') + '(\'' + esc(t.id) + '\')"><span class="dot ' + (need ? 'none' : w.cls) + '"></span><div class="mid">';
       var nn = niceName(t);
       h += '<div class="t">' + esc(nn.name) + (need ? '<span class="tag">要確認</span>' : '') + '</div>';
-      h += '<div class="s">' + esc(t.category || 'その他') + (nn.dpay ? '・d払い' : '') + (t.pairN > 1 ? '・ふたりで半分' : '') + (marks ? ' <span class="mk">' + marks + '</span>' : '') + '</div></div>';
-      h += '<div class="a num">' + yen(t.amount) + '</div></div>';
+      h += '<div class="s">' + esc(t.category || 'その他') + (nn.dpay ? '・d払い' : '') + (marks ? ' <span class="mk">' + marks + '</span>' : '') + '</div></div>';
+      h += '<div class="a num">' + yen(t.amount) + wholeNote(t) + '</div></div>';
     });
     h += '</div>';
   });
-  h += '<div class="muted" style="font-size:11px;margin:8px 4px">💙ちぇちゃんが払った　💴現金　📝メモあり　🚫予算に入れない　｜　左の色：<span style="color:var(--oie)">■</span>お家 <span style="color:var(--che)">■</span>ちぇ <span style="color:var(--wata)">■</span>わた</div>';
+  h += '<div class="muted" style="font-size:11px;margin:8px 4px">💙ちぇちゃんが払った（半分ずつの物は半分の金額）　💴現金　📝メモあり　🚫予算に入れない　｜　左の色：<span style="color:var(--oie)">■</span>お家 <span style="color:var(--che)">■</span>ちぇ <span style="color:var(--wata)">■</span>わた</div>';
   return h;
 }
 function renderListOnly() {
@@ -962,7 +959,7 @@ function openCheMine() {
   if (!mine.length) h += '<div class="empty">なし</div>';
   mine.slice().sort(function (a, b) { return b.amount - a.amount; }).forEach(function (t) {
     var nn = niceName(t);
-    h += '<div class="item" onclick="openCheCat(\'' + esc(t.id) + '\')"><span class="dot che"></span><div class="mid"><div class="t">' + esc(nn.name) + (t.payer === 'ちぇちゃん' ? ' 💙' : '') + '</div><div class="s">' + md(t.date) + '・' + esc(t.category || 'その他') + ' ✏️</div></div><div class="a num">' + yen(t.amount) + '</div></div>';
+    h += '<div class="item" onclick="openCheCat(\'' + esc(t.id) + '\')"><span class="dot che"></span><div class="mid"><div class="t">' + esc(nn.name) + (t.payer === 'ちぇちゃん' ? ' 💙' : '') + '</div><div class="s">' + md(t.date) + '・' + esc(t.category || 'その他') + ' ✏️</div></div><div class="a num">' + yen(t.amount) + wholeNote(t) + '</div></div>';
   });
   h += '</div><div class="btns"><button class="btn primary" onclick="closeSheet()">とじる</button></div>';
   openSheet(h);
@@ -1357,6 +1354,13 @@ function bars(tr) {
 /* ---------- ちぇちゃんが払った分 ---------- */
 function gidOf(id) { return String(id).replace(/\|[ちわ]$/, ''); }
 function memoUser(m) { var x = String(m || '').match(/^合計¥[\d,]+（半分ずつ）(?: \/ ([\s\S]*))?$/); return x ? (x[1] || '') : String(m || ''); }
+/** ちぇちゃんが立て替えて半分ずつに分けた行なら、払った合計。分けていない明細は 0 */
+function cheWhole(t) {
+  if (t.payer !== 'ちぇちゃん') return 0;
+  var k = gidOf(t.id), xs = S.m.txs.filter(function (x) { return x.payer === 'ちぇちゃん' && gidOf(x.id) === k; });
+  return xs.length > 1 ? xs.reduce(function (a, x) { return a + x.amount; }, 0) : 0;
+}
+function wholeNote(t) { var w = cheWhole(t); return w ? '<small>' + yen(w) + ' の半分</small>' : ''; }
 /** ちぇちゃんが立て替えた分を、2行（ちぇ半分・わた半分）まとめて1件にする */
 function cheGroups(txs) {
   var g = {}, order = [];
@@ -1562,9 +1566,11 @@ function viewCheSum() {
   if (s.todo.length) notes.push('✍️ 未入力 <b>' + s.todo.length + '件</b>');
   if (notes.length) h += '<div class="alert" style="cursor:default">' + notes.join('　') + '<span class="muted" style="font-size:11px">（金額が変わるかも）</span></div>';
   // 2026-12-12 本人：払う日を見出しの左に、金額の下にお家・ちぇちゃんの明細の合計
-  var sumOf = function (w) { return m.txs.filter(function (t) { return t.who === w; }).reduce(function (a, t) { return a + t.amount; }, 0); };
+  // 2026-12-29 本人：足しても合わない → お家はふたり分の全額だったので、払う金額に入る分だけを並べて、足すとちょうど合うように
   h += '<div class="card hero"><div class="muted" style="font-size:12px">' + md(m.info.pay) + '払い</div><div class="lbl">💙 ちぇちゃんが払う金額</div><div class="big num">' + yen(s.che) + '</div>' +
-    '<div class="num" style="display:flex;justify-content:space-around;font-size:13px;margin-top:4px"><span>お家：' + yen(sumOf('お家')) + '</span><span>ちぇ：' + yen(sumOf('ちぇちゃん')) + '</span></div></div>';
+    chePayRows(m).map(function (x, i) {
+      return '<div class="row num" style="font-size:13px;' + (i ? 'margin-top:2px' : 'margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)') + '"><span class="muted" style="text-align:left">' + esc(x[0]) + '</span><span style="white-space:nowrap">' + (x[1] < 0 ? '−' : i ? '＋' : '') + yen(Math.abs(x[1])) + '</span></div>';
+    }).join('') + '</div>';
   var c = '<table class="calc num">';
   c += '<tr><td colspan="3" class="sec" style="color:var(--oie)">🏠 半分ずつ</td></tr>';
   c += '<tr><td class="op"></td><td><a onclick="openHome()">お家の買い物 ›</a></td><td>' + yen(s.oie) + '</td></tr>';
@@ -1600,17 +1606,32 @@ function viewCheSum() {
       byDate[d].forEach(function (t) {
         var mineP = t.payer === 'ちぇちゃん', nn = niceName(t);
         var tap = mineP ? 'openChe(\'' + esc(t.id) + '\')' : (t.who === 'ちぇちゃん' ? 'openCheCat(\'' + esc(t.id) + '\')' : '');
-        r += '<div class="item"' + (tap ? ' onclick="' + tap + '"' : ' style="cursor:default"') + '><span class="dot ' + (t.who === 'お家' ? 'oie' : 'che') + '"></span><div class="mid"><div class="t">' + esc(nn.name) + '</div><div class="s">' + esc(t.category || 'その他') + (nn.dpay ? '・d払い' : '') + (mineP ? ' <span class="mk">💙</span>' : '') + '</div></div><div class="a num">' + yen(t.amount) + '</div></div>';
+        r += '<div class="item"' + (tap ? ' onclick="' + tap + '"' : ' style="cursor:default"') + '><span class="dot ' + (t.who === 'お家' ? 'oie' : 'che') + '"></span><div class="mid"><div class="t">' + esc(nn.name) + '</div><div class="s">' + esc(t.category || 'その他') + (nn.dpay ? '・d払い' : '') + (mineP ? ' <span class="mk">💙</span>' : '') + '</div></div><div class="a num">' + yen(t.amount) + wholeNote(t) + '</div></div>';
       });
       r += '</div>';
     });
+    // 払う金額には、わたちゃんが確認中の仮の分も入っている（店名はまだ届かない）。一覧と合計がずれないように1行で出す
+    var all = id === 'cfold-oie' ? s.oie : s.cheDetail;
+    if (s.undecided && all !== tot && !GONE.some(function (g) { return !g.done; })) {
+      r += '<div class="list" style="margin:14px 0 0"><div class="item" style="cursor:default"><span class="dot none"></span><div class="mid"><div class="t">わたちゃんが確認中の分</div><div class="s">払う金額には入っているよ</div></div><div class="a num">' + yen(all - tot) + '</div></div></div>';
+      tot = all;
+    }
     // 2026-12-12 本人：お家の明細は ▸ で開く、ちぇちゃんの明細は常に表示
-    if (id === 'cfold-oie') return fold(id, title, yen(tot), r);
-    return '<div class="row" id="' + id + '" style="margin:12px 4px 2px;font-size:16px"><b>' + title + '</b><span class="num muted">' + yen(tot) + '</span></div>' + r;
+    if (id === 'cfold-oie') return fold(id, title, 'ふたり分 ' + yen(tot), r);
+    return '<div class="row" id="' + id + '" style="margin:12px 4px 2px;font-size:16px"><b>' + title + '</b><span class="num muted" style="text-align:right">' + yen(tot) + (s.chePaidChe ? '<br><span style="font-size:11px">うち立て替えの自分の半分 ' + yen(s.chePaidChe) + '</span>' : '') + '</span></div>' + r;
   };
   h += list('cfold-oie', '🏠 お家の明細', function (t) { return t.who === 'お家'; });
   h += list('cfold-che', '💙 ちぇちゃんの明細', function (t) { return t.who === 'ちぇちゃん'; });
   return h;
+}
+/** ちぇちゃんが払う金額のなかみ [名前, 金額]。足すと summary.che とぴったり同じになる */
+function chePayRows(m) {
+  var s = m.summary, plain = function (n) { return String(n).replace(/（.*?）/g, ''); };
+  var fix = m.itemsChe.filter(function (i) { return Number(i.amount); }).map(function (i) { return plain(i.name); });
+  var rows = [['お家の半分（買い物・家賃など）', s.perPerson], ['個人の買い物', s.cheDetail - (s.chePaidChe || 0)]];
+  if (s.fixChe) rows.push([fix.length > 2 ? '毎月の分（' + fix.length + 'つ）' : fix.join('・'), s.fixChe]);
+  if (s.chePaidWata) rows.push(['立て替えた分のわたちゃんの半分', -s.chePaidWata]);
+  return rows;
 }
 /** 2026-12-12 本人：「お家の半分」を固定費と買い物の2行に分ける（端数は合計がひとり分と合うように） */
 function halfSplit(s, wata) {
@@ -1639,11 +1660,13 @@ function viewChePay() {
   var h = '<button class="chebtn" onclick="openChe()"><span class="ic2">📷</span><span>立て替えた分を入れる</span></button>';
   var q = S.m.quickReqs || [];
   if (q.length) h += '<div class="alert" style="cursor:default;margin-top:12px">⚡ すぐ返しての請求中 <b>' + yen(q.reduce(function (a, x) { return a + x.amount; }, 0)) + '</b>（' + q.length + '件）<span class="muted" style="font-size:11px">わたちゃんが払ったら✅になるよ</span></div>';
-  h += '<div class="row muted" style="margin:14px 4px 6px"><span>入れた分 ' + xs.length + '件</span><span class="num">' + yen(xs.reduce(function (a, t) { return a + t.total; }, 0)) + '</span></div><div class="list">';
+  // 2026-12-29 本人：全額払うように見える → ちぇちゃんが持つ金額（半分）で出して、払った合計は小さく添える
+  var sumBy = function (k) { return xs.reduce(function (a, t) { return a + t[k]; }, 0); };
+  h += '<div class="row muted" style="margin:14px 4px 6px;align-items:flex-start"><span>入れた分 ' + xs.length + '件</span><span class="num" style="text-align:right">ちぇちゃんの分 <b style="color:var(--ink)">' + yen(sumBy('che')) + '</b><br><span style="font-size:11px">払った合計 ' + yen(sumBy('total')) + '</span></span></div><div class="list">';
   if (!xs.length) h += '<div class="empty">まだないよ</div>';
   xs.forEach(function (t) {
     var badge = t.quick === '請求' ? ' <span style="color:var(--warn);font-size:11px">⚡請求中</span>' : t.quick === '済' ? ' <span style="color:var(--oie);font-size:11px">✅返ってきた</span>' : '';
-    h += '<div class="item" onclick="openChe(\'' + esc(t.id) + '\')"><span class="dot che"></span><div class="mid"><div class="t">' + esc(t.name) + badge + '</div><div class="s">' + md(t.date) + (t.whose === 'wata' ? '・💗わたちゃんの物' : '') + (t.memo ? ' 📝' : '') + '</div></div><div class="a num">' + yen(t.total) + '</div></div>';
+    h += '<div class="item" onclick="openChe(\'' + esc(t.id) + '\')"><span class="dot che"></span><div class="mid"><div class="t">' + esc(t.name) + badge + '</div><div class="s">' + md(t.date) + (t.whose === 'wata' ? '・💗わたちゃんの物' : '') + (t.memo ? ' 📝' : '') + '</div></div><div class="a num">' + yen(t.che) + '<small>' + yen(t.total) + (t.whose === 'wata' ? ' は返してもらう' : ' の半分') + '</small></div></div>';
   });
   return h + '</div>';
 }
