@@ -298,7 +298,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=c85c9f55'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=f816b624'); });
 </script>
 </head>
 <body>
@@ -1997,7 +1997,7 @@ function phShow(ifOpen) {
     h += '<div class="phimg" onclick="this.classList.toggle(\'big\')"><img alt="' + (n + 1) + '枚目の画像" src="' + g.src + '"><span>' + (PH.imgs.length > 1 ? (n + 1) + '枚目・' : '') + 'タップで大きく</span></div>';
     xs.forEach(function (x) {
       var i = PH.items.indexOf(x), miss = phMiss(x), nn = niceName({ name: x.name }), p = periodOfDate(x.date), sug = !x.who && x.sug ? whoOf(x.sug) : null;
-      h += '<div class="phone' + (x.on ? '' : ' off') + '"><div class="phtop"><input type="checkbox" aria-label="入れる"' + (x.on ? ' checked' : '') + ' onchange="phOn(' + i + ',this.checked)"><div class="phv" onclick="phEdit(' + i + ')"><div class="mid">';
+      h += '<div class="phone' + (x.on ? '' : ' off') + '" data-ph="' + i + '"><div class="phtop"><input type="checkbox" aria-label="入れる"' + (x.on ? ' checked' : '') + ' onchange="phOn(' + i + ',this.checked)"><div class="phv" onclick="phEdit(' + i + ')"><div class="mid">';
       h += '<div class="t">' + (x.name ? esc(nn.name) : 'お店がわからない') + '</div><div class="s">' + (x.date ? md(x.date) : '日付なし') + (x.pay !== 'smbc' && p && p !== S.period ? '（' + +p.slice(5) + '月分）' : '') + '・' + esc(x.category || 'その他') + '・' + { card: 'カード', smbc: '三井住友', cash: '現金など' }[x.pay] + '</div></div><div class="a num">' + (x.amount ? yen(x.amount) : '¥?') + '</div><span class="muted">›</span></div></div>';
       h += '<div class="seg">' + WHO.map(function (w) { return '<button class="w-' + w.cls + (x.who === w.key ? ' on' : '') + '" onclick="phWho(' + i + ',\'' + w.key + '\')">' + w.short + (sug && sug.key === w.key ? '<small style="font-weight:500">（たぶん）</small>' : '') + '</button>'; }).join('') + '</div>';
       if (miss.length) h += '<div class="phnote warn">⚠️ ' + miss.join('・') + 'が読めなかったよ。タップして入れてね</div>';
@@ -2010,7 +2010,7 @@ function phShow(ifOpen) {
   h += '</div>';
   if (dups.length) h += '<div class="phdup"><b>入れない分（' + dups.length + '件）</b>' + dups.map(function (x) {
     var i = PH.items.indexOf(x);
-    return '<div class="r"><div class="phv" onclick="phEdit(' + i + ')"><div class="mid"><div class="t">' + esc(niceName({ name: x.name }).name) + '</div></div><span class="s">' + md(x.date) + '</span><div class="a num">' + yen(x.amount) + '</div></div><p>' + esc(x.dup) + '</p><button class="link" onclick="phSure(' + i + ')">別の買い物なので入れる</button></div>';
+    return '<div class="r" data-ph="' + i + '"><div class="phv" onclick="phEdit(' + i + ')"><div class="mid"><div class="t">' + esc(niceName({ name: x.name }).name) + '</div></div><span class="s">' + md(x.date) + '</span><div class="a num">' + yen(x.amount) + '</div></div><p>' + esc(x.dup) + '</p><button class="link" onclick="phSure(' + i + ')">別の買い物なので入れる</button></div>';
   }).join('') + '</div>';
   if (show.length) h += '<p class="muted" style="font-size:12px;margin:4px 2px 10px">「だれの」は選ばなくてもOK（あとで振り分けに出るよ）</p>';
   if (all < PH_MAX) h += '<label class="phadd" for="ph-in">＋ 画像を足す</label>';
@@ -2019,19 +2019,24 @@ function phShow(ifOpen) {
   else h += '<div class="btns"><button class="btn" onclick="phStop()">やめる</button><button class="btn primary" id="ph-save" onclick="phSave()"' + (on.length && !PH.queue.length ? '' : ' disabled') + '>' +
     (PH.queue.length ? '読み取り中…' : on.length ? on.length + '件を入れる <span class="num">' + yen(on.reduce(function (a, x) { return a + x.amount; }, 0)) + '</span>' : '入れるものがないよ') + '</button></div>';
   openSheet(h); $('sheet').scrollTop = top;
+  var at = PH.at, y = at && phTop(at.i); PH.at = null;
+  if (at && y !== null) $('sheet').scrollTop += y - at.y;
 }
+/** 2026-12-31 本人：詳細から戻ると一番上に戻ってしまう → さわった1件が画面のどの高さにあったかを覚えて、描き直しても同じ高さに出す */
+function phTop(i) { var r = $('sheet').querySelector('[data-ph="' + i + '"]'); return r ? r.getBoundingClientRect().top - $('sheet').getBoundingClientRect().top : null; }
+function phKeep(i) { var y = phTop(i); PH.at = y === null ? null : { i: i, y: y }; }
 function phStop() { PH = null; closeSheet(); render(); }
-function phOn(i, on) { var x = PH.items[i]; x.on = on; if (!on) x.sure = false; phShow(); }
+function phOn(i, on) { var x = PH.items[i]; if (!x.sure) phKeep(i); x.on = on; if (!on) x.sure = false; phShow(); }
 /** もう入っていそうな分を、別の買い物として入れる：何と重なるかを見せて確かめてから */
 function phSure(i) {
   var x = PH.items[i];
   if (!confirm(x.dup + '\n\n' + md(x.date) + ' ' + niceName({ name: x.name }).name + ' ' + yen(x.amount) + ' を、別の買い物としてもう1件入れる？\n同じ買い物なら「キャンセル」にしてね（入れると二重になるよ）')) return;
   x.sure = x.on = true; phShow();
 }
-function phWho(i, w) { var x = PH.items[i]; x.who = x.who === w ? '' : w; phShow(); }
+function phWho(i, w) { var x = PH.items[i]; phKeep(i); x.who = x.who === w ? '' : w; phShow(); }
 /** 1件を直す */
 function phEdit(i) {
-  var x = PH.items[i], nn = niceName({ name: x.name }).name; E = { ph: i, name0: x.name ? nn : '', pay: x.pay, perTouched: !!x.period };
+  var x = PH.items[i], nn = niceName({ name: x.name }).name; E = { ph: i, name0: x.name ? nn : '', pay: x.pay, perTouched: !!x.period }; phKeep(i);
   var h = '<div class="grab"></div><b style="font-size:17px">読み取った内容を直す</b>';
   h += '<label class="f">日付</label><input class="in" id="c-date" type="date" value="' + x.date.replace(/\//g, '-') + '" onchange="perFromDate()">';
   h += '<label class="f">お店・買った物</label><input class="in" id="c-name" value="' + esc(E.name0) + '" placeholder="例：ABCマート">';
