@@ -241,6 +241,8 @@ details.fold { background: var(--card); border-radius: 18px; box-shadow: var(--s
 details.fold summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 16px; cursor: pointer; font-weight: 700; }
 details.fold summary::-webkit-details-marker { display: none; }
 .calc tr.tap { cursor: pointer; }
+.flow .day { color: var(--sub); width: 3.8em; white-space: nowrap; } .flow tr.who td, .flow tr.who td:last-child { padding: 0 0 8px; font-size: 13px; font-weight: 500; text-align: left; white-space: normal; } .flow tr.who div { display: flex; justify-content: space-between; gap: 8px; } .flow tr.who .sh { color: var(--sub); font-size: 11px; margin-top: 4px; }
+.flow tr.sum td { color: var(--sub); border-top: 1px solid var(--line); }
 details.enemy > summary::-webkit-details-marker, details.gfold > summary::-webkit-details-marker { display: none; }
 details.gfold[open] > summary .l b:first-child span.muted { display: inline-block; transform: rotate(90deg); }
 details.fold summary::before { content: '▸'; color: var(--sub); margin-right: 2px; transition: transform .2s; display: inline-block; }
@@ -298,7 +300,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=9523d970'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=238a54e9'); });
 </script>
 </head>
 <body>
@@ -847,9 +849,7 @@ function viewSum() {
   H.me = H.me.replace('<!--SAVE-->', saveFold + incFold);
 
   // ▸ カード代の入金
-  var w = '<table class="calc num">' + row('', 'dカードの支払い（' + payDay + '）', s.cardTotal) + (s.smbcTotal ? row('＋', '三井住友カード', s.smbcTotal) : '') +
-    '<tr><td class="op"></td><td>三井住友に入れておく金額<br><span class="muted">カード代＋PiTaPaなど</span></td><td>' + yen(s.deposit) + '</td></tr></table>';
-  H.pay += fold('fold-flow', '💳 三井住友へ入金', yen(s.deposit), w);
+  H.pay += flowFold(m);
 
   // ▸ 借入（2026-11-18）：あと何か月・利息いくら・早く返したらどうなるか
   (m.loans || []).forEach(function (l, li) {
@@ -859,6 +859,76 @@ function viewSum() {
   var tab = S.sumTab || 'pay', seg = [['pay', '🧾 精算'], ['me', '💗 わたちゃん'], ['gr', '📊 グラフ']];
   h = '<div class="sumseg">' + seg.map(function (x) { return '<button class="' + (tab === x[0] ? 'on' : '') + '" onclick="S.sumTab=\'' + x[0] + '\';render();window.scrollTo(0,0)">' + x[1] + '</button>'; }).join('') + '</div>';
   return h + H[tab];
+}
+/* 2027-01-02 本人：「三井住友へ入金」を、もう払った分とこれから払う分に分けて見たい → 引き落とし日で分ける */
+/** 土日・祝日なら次の平日。引き落とし日（10日・26日・月末）の前後に来る祝日だけ見る：成人の日・建国記念の日・山の日・スポーツの日・昭和の日（と振替）、銀行が休みの12/31〜1/3 */
+function bankDay(y, mo, d) {
+  var t = new Date(y, mo - 1, d, 12);
+  var off = function (x) {
+    var M = x.getMonth() + 1, D = x.getDate(), w = x.getDay(), fixed = { 2: 11, 4: 29, 8: 11 }[M];
+    return w === 0 || w === 6 || (w === 1 && (M === 1 || M === 10) && D >= 8 && D <= 14) || D === fixed || (w === 1 && D - 1 === fixed) || (M === 12 && D === 31) || (M === 1 && D <= 3);
+  };
+  while (off(t)) t.setDate(t.getDate() + 1);
+  return ymd(t);
+}
+function ymd(t) { return t.getFullYear() + '/' + ('0' + (t.getMonth() + 1)).slice(-2) + '/' + ('0' + t.getDate()).slice(-2); }
+/** その月の「三井住友へ入金」を1つずつ：{ name, date（引き落とし日。わからなければ ''）, paid, amount（まだなら null）, item, by（だれの分か） } */
+function debits(m, today) {
+  var s = m.summary, y = +m.info.period.slice(0, 4), mo = +m.info.period.slice(5);
+  var on = function (d) { return d <= 10 ? bankDay(mo === 12 ? y + 1 : y, mo === 12 ? 1 : mo + 1, d) : bankDay(y, mo, Math.min(d, new Date(y, mo, 0).getDate())); };
+  var dcard = on(10), olive = on(26), out = [];
+  var add = function (name, date, amount, item) { out.push({ name: name, date: date, paid: (date || dcard) < today, amount: amount, item: item }); };
+  var hasCard = m.items.some(function (i) { return i.kubun === 'カード合計'; }) || m.txs.some(function (t) { return t.source === 'dカード' && !t.payer; });
+  add('dカード', dcard, hasCard ? s.cardTotal : null); out[0].by = cardWho(m, 'dカード', s.cardTotal);
+  if (s.smbcTotal) { add('三井住友カード', olive, s.smbcTotal); out[1].by = cardWho(m, '三井住友カード', s.smbcTotal); }
+  m.items.forEach(function (i, k) {
+    if (!i.inDeposit) return;
+    // NISAの積立は三井住友カード払いなので、カードと同じ日に落ちる（12/28の引き落とし63,156円＝カード53,156円＋NISA 10,000円で確認）
+    var d = String(i.memo || '').match(/(\d{1,2})日引き落とし/);
+    var date = /pitapa/i.test(i.name) ? dcard : /NISA|積立|投信/i.test(i.name) ? olive : d ? on(+d[1]) : /月末引き落とし/.test(i.memo || '') ? on(31) : '';
+    add(i.name, date, i.amount === '' || i.amount === null ? null : i.amount, k);
+  });
+  return out.sort(function (a, b) { return (a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : 0; });
+}
+/** カードの金額がだれの分か（2027-01-02 本人：「このdカードって自分の支払い分？」「画面にも内訳を出して」）。足して合わない月（手入力の合計だけの昔の月）は null */
+function cardWho(m, source, total) {
+  var by = { 'わたちゃん': 0, 'ちぇちゃん': 0, 'お家': 0, '': 0 }, n = 0;
+  m.txs.forEach(function (t) { if (t.source === source && !t.payer) { by[by[t.who] === undefined ? '' : t.who] += t.amount; n += t.amount; } });
+  return n && n === total ? by : null;
+}
+/** 内訳の行。お家は半分ずつなので、いちばん下に「お家の半分も入れた、それぞれの負担」を出す */
+function whoRows(x) {
+  var b = x.by, half = Math.floor(b['お家'] / 2);
+  var line = function (t, v, c) { return v ? '<div><span style="color:var(--' + c + ')">' + t + '</span><span>' + yen(v) + '</span></div>' : ''; };
+  return '<tr class="who"' + (x.paid ? ' hidden' : '') + '><td></td><td colspan="2">' +
+    line('💗 わたちゃんの買い物', b['わたちゃん'], 'wata') + line('💙 ちぇちゃんの買い物', b['ちぇちゃん'], 'che') + line('🏠 お家（半分ずつ）', b['お家'], 'oie') + line('🗂️ まだ振り分けてない分', b[''], 'warn') +
+    '<div class="sh"><span>お家の半分も入れると' + (b[''] ? '（いまのところ）' : '') + '</span></div><div><b>わたちゃんの負担</b><b>' + yen(b['わたちゃん'] + b['お家'] - half) + '</b></div><div><b>ちぇちゃんの負担</b><b>' + yen(b['ちぇちゃん'] + half) + '</b></div></td></tr>';
+}
+function flowSum(l) { return l.reduce(function (a, x) { return a + (x.amount || 0); }, 0); }
+function flowFold(m) {
+  var today = ymd(new Date()), all = debits(m, today), next = all.filter(function (x) { return !x.paid; }), past = all.filter(function (x) { return x.paid; });
+  var blank = next.filter(function (x) { return x.amount === null; });
+  var rows = function (l) {
+    return l.map(function (x) {
+      var v = x.amount !== null ? yen(x.amount) : '<span style="color:var(--warn)">' + (x.item === undefined ? 'CSVがまだ' : 'まだ ✍️') + '</span>';
+      var tap = x.by ? ' class="tap" onclick="var w=this.nextElementSibling;w.hidden=!w.hidden"' : '';
+      return '<tr' + (x.item === undefined ? tap : ' class="tap" onclick="S.openFold=\'fold-flow\';openItem(' + x.item + ')"') + '><td class="day">' + (x.date ? md(x.date) : '') + '</td><td>' + esc(x.name) + (x.date === today ? ' <span class="tag">きょう</span>' : '') + (x.by ? ' <span class="muted" style="font-size:11px">内訳 ▾</span>' : '') + '</td><td>' + v + '</td></tr>' + (x.by ? whoRows(x) : '');
+    }).join('');
+  };
+  var sec = function (t, c) { return '<tr><td colspan="3" class="sec" style="color:' + c + '">' + t + '</td></tr>'; };
+  var tot = function (t, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td colspan="2">' + t + '</td><td>' + v + '</td></tr>'; };
+  var c = '<table class="calc num flow">';
+  if (next.length) c += sec('🔜 これから払う分', 'var(--accent)') + rows(next) + tot('<b>入れておく金額</b>' + (blank.length ? '<br><span class="muted" style="font-weight:500">＋ ' + blank.map(function (x) { return esc(x.name); }).join('・') + 'の分</span>' : ''), yen(flowSum(next)), 'tot');
+  if (past.length) c += sec('✅ もう払った分', 'var(--ok)') + rows(past) + (next.length && past.length > 1 ? tot('払った合計', yen(flowSum(past))) : '');
+  c += tot(Number(m.info.period.slice(5)) + '月分ぜんぶ' + (blank.length ? '（いまのところ）' : ''), yen(m.summary.deposit), 'sum') + '</table>';
+  c += '<div class="muted" style="font-size:12px;margin-top:8px">引き落とし日で分けてるよ。ほんとに落ちたかは銀行のアプリで見てね</div><div id="flow-prev">' + flowPrev(m, today) + '</div>';
+  return fold('fold-flow', '💳 三井住友へ入金', next.length ? 'これから ' + yen(flowSum(next)) + (blank.length ? '〜' : '') : '✅ 払い済み', c, S.openFold === 'fold-flow');
+}
+/** 前の月の分がまだ落ちていないとき（1/10が日曜で1/12になる、など）。前の月は後から読むので、読めたら出す */
+function flowPrev(m, today) {
+  var p = S.months[shift(m.info.period, -1)], l = p ? debits(p, today).filter(function (x) { return !x.paid && (x.amount || x.item !== undefined); }) : [];
+  if (!flowSum(l)) return '';
+  return '<div class="alert" style="margin:10px 0 0">⚠️ ' + Number(p.info.period.slice(5)) + '月分もこれから：<b>' + md(l[0].date || p.info.pay) + 'に ' + yen(flowSum(l)) + '</b>' + (l.some(function (x) { return x.amount === null; }) ? '〜' : '') + '</div>';
 }
 function goalCard(m) {
   var p = m.personal;
@@ -2207,7 +2277,7 @@ function loadMonth(p) {
 function prefetch() {
   var todo = [shift(S.period, -1), shift(S.period, 1)].filter(function (p) { return !S.months[p] && S.periods.indexOf(p) >= 0; });
   if (!todo.length || saving()) return;
-  loadMonth(todo[0]).then(function () { if (todo[1]) prefetch(); }).catch(function () {});
+  loadMonth(todo[0]).then(function () { var d = $('flow-prev'); if (d) d.innerHTML = flowPrev(S.m, ymd(new Date())); if (todo[1]) prefetch(); }).catch(function () {});
 }
 $('prev').onclick = function () { changeMonth(-1); };
 $('next').onclick = function () { changeMonth(1); };
