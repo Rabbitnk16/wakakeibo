@@ -298,7 +298,7 @@ window.WK_API = "https://script.google.com/macros/s/AKfycbyZpZGq61U6PdOH8C3E9pPE
   try { if (k) localStorage.setItem('wk_k', k); else k = localStorage.getItem('wk_k'); } catch (e) {}
   window.WK_KEY = k || '';
 })();
-if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=f816b624'); });
+if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js?v=9523d970'); });
 </script>
 </head>
 <body>
@@ -1046,7 +1046,7 @@ function openGuide() {
     h += row('🧾', '明細', 'タップで名前・メモ・カテゴリを直せる');
     h += row('👾', '予算', 'カテゴリごとに、あといくら使えるか');
     h += row('📊', 'まとめ', '精算・自分の明細・貯金・純資産');
-    h += row('📥', '取り込み', '写真・スクショ・CSV・ちぇちゃんが払った分・現金');
+    h += row('📥', '取り込み', '写真・スクショ・CSV・ちぇちゃんが払った分');
   }
   h += '<div class="gsec">言葉</div>';
   h += row('🏠', 'お家', 'ふたりの物。半分ずつ払う');
@@ -2108,7 +2108,7 @@ function viewImp() {
   if (lost.length) h += '<div class="alert" onclick="openEdit(\'' + esc(lost[0].id) + '\')">📷 カードの明細に見つからない写真の分が <b>' + lost.length + '件</b>：' + esc(niceName(lost[0]).name) + ' ' + yen(lost[0].amount) + (lost.length > 1 ? ' など' : '') + ' →<br><span class="muted" style="font-size:12px">ポイントを使って金額が変わった、などで二重になってるかも。明細にあれば、こっちを消してね</span></div>';
   h += '<label class="chebtn phbtn" for="ph-in"><span class="ic2">🖼️</span><span>写真・スクショから入れる<small>選ぶだけで、日付・お店・金額が入るよ</small></span></label>';
   h += '<button class="chebtn" onclick="openChe()"><span class="ic2">📷</span><span>ちぇちゃんが払った分</span></button>';
-  h += '<button class="chebtn" onclick="openCash()"><span class="ic2">💴</span><span>現金で払った分</span></button>';
+  // 2027-01-02 本人：「現金で払った分」は不要 → 手で入れるボタンは出さない。前に入れた分は明細から直せる（openCash）。レシートがあれば写真から「現金など」で入れる
   h += '<label class="drop" style="margin-top:4px"><b>📥 dカードのCSVを選ぶ</b><input type="file" accept=".csv,text/csv" onchange="pickFile(this)"></label>';
   // 2026-12-13 本人：LINEはつながず、アプリで見られればOK → ボタンは出さない（openLine と裏側の通知は残してある。使うときはこの行を戻す）
   h += '<h2>最近の取り込み</h2>';
